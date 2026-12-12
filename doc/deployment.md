@@ -1,0 +1,104 @@
+# Cryptolio deployment on Serv00
+
+Cryptolio uses a single-origin deployment on Serv00. The browser UI is a Vite
+static build served by the NestJS/Express Passenger process, and the API remains
+under `/api` on the same origin. This keeps the existing relative API URLs and
+same-site session cookies; no API subdomain or CORS allowlist is needed.
+
+| Component | Configuration |
+| --- | --- |
+| Domain | `crypto.prostiner.serv00.net` |
+| Runtime | Node.js 26.13.1 under Passenger |
+| Passenger project | `/usr/home/prostiner/domains/crypto.prostiner.serv00.net/public_nodejs` |
+| Database | `p8232_cryptolio` on `pgsql16.serv00.com` |
+| Remote environment | `backend/.env`, mode `0600`; never copied from CI |
+| SSH target | `prostiner@s16.serv00.com` |
+
+## CI
+
+GitHub Actions runs on pull requests and pushes to `main`. It installs the
+backend with `npm ci` and the frontend with the versioned pnpm lockfile, then
+runs lint, formatting, architecture checks, backend tests, and both production
+builds.
+
+## Production environment
+
+Create `backend/.env` on the Serv00 host and restrict it to mode `0600`. The
+deploy script checks these values without printing them:
+
+```dotenv
+NODE_ENV=production
+DATABASE_URL=postgresql://...
+DATABASE_SSL=true
+AUTH_EMAIL=...
+AUTH_PASSWORD=...
+AUTH_SECRET=...
+COOKIE_SECURE=true
+BACKUP_ENCRYPTION_KEY=<at least 32 random characters>
+```
+
+`AUTH_PASSWORD` is the application's bootstrap secret; it is not used to reset
+an existing account password. Generate `AUTH_SECRET` and
+`BACKUP_ENCRYPTION_KEY` independently. Do not copy this file into the repository,
+GitHub Actions, or a release artifact.
+
+The certificate is issued, but Serv00 currently has Force SSL disabled. Before
+the first release, enable it in the panel or run this command over SSH, then
+confirm HTTP redirects to HTTPS; deployment preflight rejects plain-HTTP access:
+
+```sh
+devil www options crypto.prostiner.serv00.net sslonly on
+```
+
+Passenger loads the backend environment before Nest starts. The entrypoint
+removes the backup-encryption key from the application process after loading the
+environment. PostgreSQL CLI connections used for checks, migrations, and dumps
+require TLS.
+
+## Deployment
+
+`Deploy production` is a manual `workflow_dispatch`, only deploys `main`, and
+repeats all CI checks before using the same script as a local deployment:
+
+```bash
+make deploy
+```
+
+The script:
+
+1. Builds both apps locally using locked dependencies.
+2. Checks the remote domain directory, production environment, Node version,
+   TLS database connectivity, and existing base tables.
+3. Syncs only build output, backend runtime files, and SQL migrations. It never
+   copies `.env*`, `node_modules`, or local database files.
+4. Creates a mode-`0600`, AES-encrypted PostgreSQL custom-format backup before
+   applying forward-only, idempotent migrations.
+5. Installs production dependencies, restarts Passenger, and checks `/api/health`
+   and a client-side route over HTTPS.
+
+No deploy was run while preparing this configuration. There is no automatic
+rollback; retain the encrypted backups and verify a recovery procedure before
+relying on them. The original Serv00 placeholder `public/index.html` is moved
+outside the web root on the first deploy so that Passenger can provide SPA
+route fallback.
+
+## GitHub setup and first release
+
+The workflows assume the public GitHub repository exists with `main` as its
+default branch. Add these repository or production-environment secrets:
+
+- `SERV00_SSH_PRIVATE_KEY`
+- `SERV00_KNOWN_HOSTS` — verified Serv00 host-key entry, obtained through a
+  trusted channel
+
+Protect the `production` environment with required reviewers if desired. Keep
+the production `.env` and all database credentials on the server. The first
+deployment must wait until the production environment file and admin
+credentials have been provisioned and reviewed.
+
+## Schema
+
+Migrations are applied in order from `infrastructure/db/migrations/` and
+`backend/migrations/`. Add migrations idempotently and forward-only; never edit
+one already applied to production. The deploy script takes the database backup
+before applying them. The database is never dropped or recreated.

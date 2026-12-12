@@ -1,0 +1,9 @@
+.admin-frame .primary {
+  background-color: hsl(var(--primary));
+  color: hsl(var(--primary-foreground));
+  box-shadow: none;
+}
+
+.admin-frame .primary:hover {
+  background-color: hsl(var(--primary) / 0.88);
+}

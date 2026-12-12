@@ -1,0 +1,2579 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Bell,
+  Check,
+  CircleDollarSign,
+  Coins,
+  Copy,
+  Download,
+  Eye,
+  EyeOff,
+  LogOut,
+  Monitor,
+  Moon,
+  Plus,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  Settings,
+  ShieldCheck,
+  Sun,
+  Trash2,
+  WalletCards,
+  ChevronsUpDown,
+  Pencil,
+  ChevronLeft,
+  TrendingUp,
+  TrendingDown,
+} from 'lucide-react';
+// Vite applies these stylesheets through intentional side-effect imports.
+// oxlint-disable-next-line import/no-unassigned-import
+import './login.css';
+// oxlint-disable-next-line import/no-unassigned-import
+import './action-colors.css';
+import { useI18n } from '../i18n/context';
+import SettingsPage from './SettingsPage';
+import AdminManagement from './AdminManagement';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../components/ui/dropdown-menu';
+import { AppSidebar } from '../components/layout/app-sidebar';
+import { LanguageSwitcher } from '../components/layout/language-switcher';
+import { NotificationSlideout } from '../components/layout/notification-slideout';
+import {
+  SidebarInset,
+  SidebarProvider,
+  SidebarTrigger,
+  useSidebar,
+} from '../components/ui/sidebar';
+import { StatCard } from '../components/dashboard/stat-card';
+import { OperationVolumeChart } from '../components/dashboard/operation-volume-chart';
+import { FeaturedNewsCard } from '../components/dashboard/featured-news-card';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '../components/ui/table';
+import { Button } from '../components/ui/button';
+import { QRCodeSVG } from 'qrcode.react';
+import {
+  flexRender,
+  useReactTable,
+  getCoreRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  type ColumnDef,
+  type RowSelectionState,
+  type SortingState,
+} from '@tanstack/react-table';
+import { DataTablePagination } from '../components/data-table/data-table-pagination';
+import { DataTableViewOptions } from '../components/data-table/data-table-view-options';
+import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
+import { GlobalCommandMenu } from '../components/layout/global-command-menu';
+import { Checkbox } from '../components/ui/checkbox';
+import { OperationsBulkActions } from '../components/data-table/operations-bulk-actions';
+import { downloadOperationsExcel } from '../lib/export-operations';
+import { DatePicker } from '../components/ui/date-picker';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectSeparator,
+  SelectTrigger,
+  SelectValue,
+} from '../components/ui/select';
+import { AssetSelector, type CryptoAssetOption } from '../components/operations/asset-selector';
+import { OperationPriceComparison } from '../components/operations/operation-price-comparison';
+import {
+  OperationFilters,
+  type OperationFilterValues,
+} from '../components/operations/operation-filters';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog';
+import { Badge } from '../components/ui/badge';
+
+type Operation = {
+  id: string;
+  type: string;
+  symbol: string;
+  date: string;
+  quantity: string;
+  unitPriceEur: string;
+  feeEur: string;
+  notes: string;
+  ownerId?: string | null;
+  priceQuotedAt?: string | null;
+  priceQuoteSource?: string | null;
+};
+type OperationType = {
+  code: string;
+  name: string;
+  effect: 'BUY' | 'SELL';
+  color: string | null;
+  ownerId: string | null;
+  isDefault: boolean;
+};
+type Prices = {
+  prices: Record<string, number | null>;
+  updatedAt: string | null;
+  unavailable?: boolean;
+};
+type UserInfo = {
+  id: string;
+  name: string;
+  email: string;
+  roles: string[];
+  avatar?: string | null;
+  mfaEnabled?: boolean;
+};
+const currency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
+const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
+const defaults = ['BTC', 'ETH', 'DOGE', 'SOL'];
+
+function routeFromPath(pathname: string) {
+  if (pathname === '/operations/new') return { nav: 'operations', create: true };
+  const editMatch = pathname.match(/^\/operations\/([^/]+)\/edit$/);
+  if (editMatch) return { nav: 'operations', operationId: decodeURIComponent(editMatch[1]) };
+  if (pathname === '/operations') return { nav: 'operations' };
+  if (pathname === '/assets') return { nav: 'assets' };
+  if (pathname === '/settings/account') return { nav: 'settings', section: 'account' as const };
+  if (pathname === '/settings/application')
+    return { nav: 'settings', section: 'application' as const };
+  if (pathname.startsWith('/settings')) return { nav: 'settings', section: 'profile' as const };
+  if (pathname === '/admin/roles') return { nav: 'roles' };
+  if (pathname === '/admin/permissions') return { nav: 'permissions' };
+  if (pathname.startsWith('/admin')) return { nav: 'users' };
+  return { nav: 'overview' };
+}
+
+function HeaderSidebarToggle({ label }: { label: string }) {
+  const { state, isMobile } = useSidebar();
+  if (!isMobile && state === 'collapsed') return null;
+  return <SidebarTrigger aria-label={label} className="mr-3 shrink-0" />;
+}
+
+function CryptoLogo({ symbol, src }: { symbol: string; src?: string | null }) {
+  return (
+    <span
+      aria-hidden="true"
+      className="relative inline-flex size-6 shrink-0 items-center justify-center overflow-hidden rounded-full bg-muted text-[10px] font-semibold text-muted-foreground"
+    >
+      {symbol.slice(0, 1)}
+      {src && (
+        <img
+          src={src}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          className="absolute inset-0 size-full rounded-full bg-background object-contain"
+          onError={(event) => {
+            event.currentTarget.style.display = 'none';
+          }}
+        />
+      )}
+    </span>
+  );
+}
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <AppContent />
+    </BrowserRouter>
+  );
+}
+
+function AppContent() {
+  const { t, language, setLanguage } = useI18n();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const [operations, setOperations] = useState<Operation[]>([]);
+  const [coinCatalog, setCoinCatalog] = useState<CryptoAssetOption[]>([]);
+  const [trackedSymbols, setTrackedSymbols] = useState<string[]>(() => {
+    try {
+      const saved = JSON.parse(
+        localStorage.getItem('crypto-tracked-assets') ?? '["BTC","ETH","DOGE","SOL"]',
+      ) as unknown;
+      return Array.isArray(saved)
+        ? [
+            ...new Set(
+              saved
+                .filter((item): item is string => typeof item === 'string')
+                .map((item) => item.toUpperCase()),
+            ),
+          ]
+        : defaults;
+    } catch {
+      return defaults;
+    }
+  });
+  const [operationTypes, setOperationTypes] = useState<OperationType[]>([]);
+  const [manageTypes, setManageTypes] = useState(false);
+  const [editingType, setEditingType] = useState<OperationType | null>(null);
+  const [typeDraft, setTypeDraft] = useState({
+    name: '',
+    effect: 'BUY' as 'BUY' | 'SELL',
+    color: '#16a34a',
+  });
+  const [prices, setPrices] = useState<Prices>({ prices: {}, updatedAt: null });
+  const [user, setUser] = useState<UserInfo | null>(null);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [checkingSession, setCheckingSession] = useState(true);
+  const [darkMode, setDarkMode] = useState(() => {
+    const saved = localStorage.getItem('crypto-theme') ?? 'light';
+    return (
+      saved === 'dark' ||
+      (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
+    );
+  });
+  const [accentColor, setAccentColor] = useState(
+    () => localStorage.getItem('crypto-accent-color') ?? '#000000',
+  );
+  const [operationSearch, setOperationSearch] = useState('');
+  const [operationFilters, setOperationFilters] = useState<OperationFilterValues>({
+    type: '',
+    symbol: '',
+    dateFrom: '',
+    dateTo: '',
+  });
+  const [commandOpen, setCommandOpen] = useState(false);
+  const [operationSorting, setOperationSorting] = useState<SortingState>([]);
+  const [operationRowSelection, setOperationRowSelection] = useState<RowSelectionState>({});
+  const [activeNav, setActiveNav] = useState(() => routeFromPath(window.location.pathname).nav);
+  const [settingsSection, setSettingsSection] = useState<'profile' | 'account' | 'application'>(
+    () => {
+      const route = routeFromPath(window.location.pathname);
+      return ('section' in route ? route.section : undefined) ?? 'profile';
+    },
+  );
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [notificationUnread, setNotificationUnread] = useState(false);
+  const [pricesRefreshing, setPricesRefreshing] = useState(false);
+  const [todayUtc] = useState(() => new Date().toISOString().slice(0, 10));
+  const [editingOperation, setEditingOperation] = useState<Operation | null>(null);
+  const [creatingOperation, setCreatingOperation] = useState(false);
+  const [error, setError] = useState('');
+  const [form, setForm] = useState({
+    type: 'BUY',
+    symbol: 'DOGE',
+    date: new Date().toISOString().slice(0, 10),
+    quantity: '',
+    unitPriceEur: '',
+    feeEur: '0',
+    notes: '',
+  });
+  const operationQuoteQuery = useQuery({
+    queryKey: ['prices', 'operation-quote', form.symbol, form.date],
+    enabled: creatingOperation && !editingOperation && Boolean(form.symbol && form.date),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const params = new URLSearchParams({ symbol: form.symbol, date: form.date });
+      const response = await fetch(`/api/prices/quote?${params}`);
+      if (!response.ok) throw new Error('OPERATION_QUOTE_UNAVAILABLE');
+      return (await response.json()) as {
+        symbol: string;
+        date: string;
+        price: number;
+        quotedAt: string;
+        source: 'coingecko-spot' | 'coingecko-daily';
+      };
+    },
+  });
+  const currentOperationQuoteQuery = useQuery({
+    queryKey: ['prices', 'current-operation-quote', form.symbol, todayUtc],
+    enabled: (creatingOperation || Boolean(editingOperation)) && Boolean(form.symbol),
+    staleTime: 5 * 60 * 1000,
+    queryFn: async () => {
+      const params = new URLSearchParams({ symbol: form.symbol, date: todayUtc });
+      const response = await fetch(`/api/prices/quote?${params}`);
+      if (!response.ok) throw new Error('CURRENT_OPERATION_QUOTE_UNAVAILABLE');
+      return (await response.json()) as { price: number };
+    },
+  });
+  const displayedUnitPrice = editingOperation
+    ? form.unitPriceEur
+    : operationQuoteQuery.data?.price == null
+      ? ''
+      : String(operationQuoteQuery.data.price);
+  const currentOperationPrice =
+    currentOperationQuoteQuery.data?.price ?? prices.prices[form.symbol] ?? null;
+  const formOperationEffect =
+    operationTypes.find((type) => type.code === form.type)?.effect ??
+    (form.type === 'BUY' ? 'BUY' : 'SELL');
+  const load = useCallback(
+    async (refreshQuotes = false) => {
+      try {
+        const ops = await fetch('/api/operations').then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        });
+        setOperations(ops);
+        const types = (await fetch('/api/operations/types').then((r) => {
+          if (!r.ok) throw Error();
+          return r.json();
+        })) as OperationType[];
+        setOperationTypes(types);
+        const symbols = [...new Set([...trackedSymbols, ...ops.map((o: Operation) => o.symbol)])];
+        if (refreshQuotes) setPricesRefreshing(true);
+        const response = refreshQuotes
+          ? await fetch('/api/prices/refresh', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ symbols }),
+            })
+          : await fetch(`/api/prices?symbols=${symbols.join(',')}`);
+        if (!response.ok) throw Error();
+        setPrices(await response.json());
+        setError('');
+      } catch {
+        setError(t('common.unknownError'));
+      } finally {
+        if (refreshQuotes) setPricesRefreshing(false);
+      }
+    },
+    [trackedSymbols, t],
+  );
+  useEffect(() => {
+    fetch('/api/v1/auth/me')
+      .then(async (response) => {
+        if (response.ok) {
+          const payload = (await response.json()) as { user: UserInfo };
+          setUser({
+            ...payload.user,
+            avatar: payload.user.avatar ?? localStorage.getItem(`crypto-avatar:${payload.user.id}`),
+          });
+          setAuthenticated(true);
+        }
+      })
+      .finally(() => setCheckingSession(false));
+  }, []);
+  useEffect(() => {
+    const updateAvatar = (event: Event) => {
+      const avatar = (event as CustomEvent<string>).detail;
+      setUser((current) => (current ? { ...current, avatar } : current));
+    };
+    window.addEventListener('crypto-avatar-updated', updateAvatar);
+    return () => window.removeEventListener('crypto-avatar-updated', updateAvatar);
+  }, []);
+  useEffect(() => {
+    if (authenticated) void load();
+  }, [authenticated, trackedSymbols, load]);
+  useEffect(() => {
+    if (!authenticated) return;
+    const refreshUnread = () => {
+      void fetch('/api/notifications')
+        .then((response) =>
+          response.ok ? (response.json() as Promise<{ unreadCount: number }>) : Promise.reject(),
+        )
+        .then((result) => setNotificationUnread(result.unreadCount > 0))
+        .catch(() => undefined);
+    };
+    refreshUnread();
+    const interval = window.setInterval(refreshUnread, 60_000);
+    return () => window.clearInterval(interval);
+  }, [authenticated]);
+  useEffect(() => {
+    const updateTracked = (event: Event) => {
+      const symbols = (event as CustomEvent<string[]>).detail;
+      if (Array.isArray(symbols))
+        setTrackedSymbols([...new Set(symbols.map((symbol) => symbol.toUpperCase()))]);
+    };
+    window.addEventListener('crypto-assets-updated', updateTracked);
+    return () => window.removeEventListener('crypto-assets-updated', updateTracked);
+  }, []);
+  useEffect(() => {
+    if (!authenticated || coinCatalog.length) return;
+    fetch('/api/prices/catalog')
+      .then((response) => {
+        if (!response.ok) throw new Error('Catalog unavailable');
+        return response.json();
+      })
+      .then((payload: { coins?: CryptoAssetOption[] }) => setCoinCatalog(payload.coins ?? []))
+      .catch(() =>
+        setCoinCatalog([
+          {
+            symbol: 'BTC',
+            name: 'Bitcoin',
+            imageUrl: 'https://www.cryptocompare.com/media/37746251/btc.png',
+          },
+          {
+            symbol: 'ETH',
+            name: 'Ethereum',
+            imageUrl: 'https://www.cryptocompare.com/media/37746238/eth.png',
+          },
+          {
+            symbol: 'DOGE',
+            name: 'Dogecoin',
+            imageUrl: 'https://www.cryptocompare.com/media/37746339/doge.png',
+          },
+          { symbol: 'SOL', name: 'Solana', imageUrl: null },
+        ]),
+      );
+  }, [authenticated, coinCatalog.length]);
+  useEffect(() => {
+    const onShortcut = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        setCommandOpen((isOpen) => !isOpen);
+      }
+    };
+    window.addEventListener('keydown', onShortcut);
+    return () => window.removeEventListener('keydown', onShortcut);
+  }, []);
+  useEffect(() => {
+    const applySearch = (event: Event) => setOperationSearch((event as CustomEvent<string>).detail);
+    window.addEventListener('crypto-operation-search', applySearch);
+    return () => window.removeEventListener('crypto-operation-search', applySearch);
+  }, []);
+  useEffect(() => {
+    if (['overview', 'operations', 'assets'].includes(activeNav)) {
+      document.getElementById(activeNav)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [activeNav]);
+  useEffect(() => {
+    const route = routeFromPath(location.pathname);
+    setActiveNav(route.nav);
+    if ('section' in route && route.section) setSettingsSection(route.section);
+    if ('create' in route && route.create) {
+      setEditingOperation(null);
+      setCreatingOperation(true);
+      return;
+    }
+    if ('operationId' in route) {
+      const operation = operations.find((item) => item.id === route.operationId);
+      if (operation) {
+        setCreatingOperation(false);
+        setEditingOperation(operation);
+        setForm({
+          type: operation.type,
+          symbol: operation.symbol,
+          date: operation.date,
+          quantity: operation.quantity,
+          unitPriceEur: operation.unitPriceEur,
+          feeEur: operation.feeEur,
+          notes: operation.notes,
+        });
+      } else if (operations.length) {
+        navigate('/operations', { replace: true });
+      }
+      return;
+    }
+    setCreatingOperation(false);
+    setEditingOperation(null);
+  }, [location.pathname, navigate, operations]);
+  const operationEffects = useMemo(
+    () => new Map(operationTypes.map((type) => [type.code, type.effect])),
+    [operationTypes],
+  );
+  const holdings = useMemo(() => {
+    const result: Record<string, { quantity: number; invested: number }> = {};
+    for (const op of operations) {
+      const h = (result[op.symbol] ??= { quantity: 0, invested: 0 });
+      const qty = Number(op.quantity),
+        cost = qty * Number(op.unitPriceEur) + Number(op.feeEur);
+      const effect = operationEffects.get(op.type) ?? (op.type === 'BUY' ? 'BUY' : 'SELL');
+      h.quantity += effect === 'BUY' ? qty : -qty;
+      h.invested += effect === 'BUY' ? cost : -qty * Number(op.unitPriceEur);
+    }
+    return Object.entries(result).filter(([, h]) => h.quantity > 1e-10);
+  }, [operations, operationEffects]);
+  const operationsByMonth = useMemo(() => {
+    const now = new Date();
+    const months = Array.from({ length: 6 }, (_, index) => {
+      const month = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1);
+      return {
+        key: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`,
+        label: month.toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', {
+          month: 'short',
+        }),
+        buys: 0,
+        sells: 0,
+      };
+    });
+    const monthIndex = new Map(months.map((month) => [month.key, month]));
+    for (const operation of operations) {
+      const month = monthIndex.get(operation.date.slice(0, 7));
+      if (!month) continue;
+      const amount =
+        Number(operation.quantity) * Number(operation.unitPriceEur) + Number(operation.feeEur);
+      const effect =
+        operationEffects.get(operation.type) ?? (operation.type === 'BUY' ? 'BUY' : 'SELL');
+      if (effect === 'BUY') month.buys += amount;
+      else month.sells += amount;
+    }
+    return months;
+  }, [operations, operationEffects, language]);
+  const value = holdings.reduce(
+    (sum, [symbol, holding]) => sum + holding.quantity * (prices.prices[symbol] ?? 0),
+    0,
+  );
+  const invested = holdings.reduce((sum, [, holding]) => sum + holding.invested, 0);
+  const portfolioChange = value - invested;
+  const portfolioChangePercent = invested ? (portfolioChange / Math.abs(invested)) * 100 : 0;
+  const assetName = (symbol: string) =>
+    coinCatalog.find((coin) => coin.symbol === symbol)?.name ?? symbol;
+  const assetLogo = (symbol: string) =>
+    coinCatalog.find((coin) => coin.symbol === symbol)?.imageUrl;
+  const compositionColors = [
+    '#6366f1',
+    '#14b8a6',
+    '#f59e0b',
+    '#ec4899',
+    '#06b6d4',
+    '#8b5cf6',
+    '#84cc16',
+    '#f97316',
+  ];
+  const portfolioComposition = holdings.map(([symbol, holding], index) => ({
+    symbol,
+    amount: Math.max(
+      0,
+      prices.prices[symbol] == null ? holding.invested : holding.quantity * prices.prices[symbol]!,
+    ),
+    color: compositionColors[index % compositionColors.length],
+  }));
+  const compositionTotal = portfolioComposition.reduce((sum, item) => sum + item.amount, 0);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (creatingOperation && !operationQuoteQuery.data) {
+      setError(t('operation.quoteUnavailable'));
+      return;
+    }
+    const response = await fetch(
+      editingOperation ? `/api/operations/${editingOperation.id}` : '/api/operations',
+      {
+        method: editingOperation ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(
+          editingOperation
+            ? {
+                type: form.type,
+                quantity: form.quantity,
+                feeEur: form.feeEur,
+                notes: form.notes,
+              }
+            : {
+                type: form.type,
+                symbol: form.symbol,
+                date: form.date,
+                quantity: form.quantity,
+                feeEur: form.feeEur,
+                notes: form.notes,
+              },
+        ),
+      },
+    );
+    if (!response.ok) {
+      setError(t('operation.saveError'));
+      return;
+    }
+    setCreatingOperation(false);
+    setEditingOperation(null);
+    navigate('/operations');
+    setForm({ ...form, quantity: '', unitPriceEur: '', feeEur: '0', notes: '' });
+    await load();
+  }
+  function editOperation(operation: Operation) {
+    setCreatingOperation(false);
+    setManageTypes(false);
+    setEditingOperation(operation);
+    navigate(`/operations/${encodeURIComponent(operation.id)}/edit`);
+    setForm({
+      type: operation.type,
+      symbol: operation.symbol,
+      date: operation.date,
+      quantity: operation.quantity,
+      unitPriceEur: operation.unitPriceEur,
+      feeEur: operation.feeEur,
+      notes: operation.notes,
+    });
+  }
+  function createOperation() {
+    setEditingOperation(null);
+    setCreatingOperation(true);
+    navigate('/operations/new');
+    setError('');
+    setForm({
+      type: operationTypes.find((type) => type.effect === 'BUY')?.code ?? 'BUY',
+      symbol: 'DOGE',
+      date: new Date().toISOString().slice(0, 10),
+      quantity: '',
+      unitPriceEur: '',
+      feeEur: '0',
+      notes: '',
+    });
+    setManageTypes(false);
+    setEditingType(null);
+  }
+  async function saveOperationType() {
+    const response = await fetch(
+      editingType ? `/api/operations/types/${editingType.code}` : '/api/operations/types',
+      {
+        method: editingType ? 'PATCH' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(typeDraft),
+      },
+    );
+    if (!response.ok) {
+      setError(t('operation.typeSaveError'));
+      return;
+    }
+    const types = (await fetch('/api/operations/types').then((result) =>
+      result.json(),
+    )) as OperationType[];
+    setOperationTypes(types);
+    const saved =
+      types.find((type) => type.code === editingType?.code) ??
+      types.find((type) => type.name === typeDraft.name.trim());
+    if (saved && !editingType) setForm((current) => ({ ...current, type: saved.code }));
+    setEditingType(null);
+    setTypeDraft({ name: '', effect: 'BUY', color: '#16a34a' });
+    setError('');
+  }
+  function startEditType(type: OperationType) {
+    setEditingType(type);
+    setTypeDraft({
+      name: type.name,
+      effect: type.effect,
+      color: type.color ?? (type.effect === 'BUY' ? '#16a34a' : '#dc2626'),
+    });
+  }
+  function closeOperationEditor() {
+    setCreatingOperation(false);
+    setManageTypes(false);
+    setEditingOperation(null);
+    setError('');
+    navigate('/operations');
+  }
+  async function remove(id: string) {
+    if (confirm(t('dashboard.confirmDelete'))) {
+      await fetch(`/api/operations/${id}`, { method: 'DELETE' });
+      await load();
+    }
+  }
+  async function removeSelectedOperations() {
+    const selected = operations.filter((operation) => operationRowSelection[operation.id]);
+    if (
+      !selected.length ||
+      !confirm(t('dashboard.confirmDeleteSelected', { count: selected.length }))
+    )
+      return;
+    const responses = await Promise.all(
+      selected.map((operation) => fetch(`/api/operations/${operation.id}`, { method: 'DELETE' })),
+    );
+    if (responses.some((response) => !response.ok)) setError(t('dashboard.deleteSelectedError'));
+    setOperationRowSelection({});
+    await load();
+  }
+  function exportSelectedOperations() {
+    const selected = operations.filter((operation) => operationRowSelection[operation.id]);
+    if (!selected.length) return;
+    downloadOperationsExcel(
+      selected.map((operation) => ({
+        ...operation,
+        typeName: operationTypes.find((type) => type.code === operation.type)?.name,
+      })),
+      language,
+      {
+        asset: t('dashboard.operationAsset'),
+        type: t('dashboard.type'),
+        date: t('dashboard.date'),
+        quantity: t('dashboard.quantity'),
+        unitPrice: t('dashboard.unitPrice'),
+        fee: t('operation.fee'),
+        total: t('dashboard.total'),
+        notes: t('operation.notes'),
+        buy: t('dashboard.buy'),
+        sell: t('dashboard.sell'),
+      },
+    );
+  }
+
+  const filteredOperations = useMemo(
+    () =>
+      operations.filter(
+        (op) =>
+          (!operationFilters.type || op.type === operationFilters.type) &&
+          (!operationFilters.symbol || op.symbol === operationFilters.symbol) &&
+          (!operationFilters.dateFrom || op.date >= operationFilters.dateFrom) &&
+          (!operationFilters.dateTo || op.date <= operationFilters.dateTo) &&
+          `${op.symbol} ${op.type} ${operationTypes.find((type) => type.code === op.type)?.name ?? ''} ${op.notes}`
+            .toLowerCase()
+            .includes(operationSearch.toLowerCase()),
+      ),
+    [operations, operationSearch, operationTypes, operationFilters],
+  );
+  const operationColumns = useMemo<ColumnDef<Operation>[]>(() => {
+    const sortable = (
+      key: string,
+      label: string,
+      getValue: (operation: Operation) => string | number,
+    ) => ({
+      id: key,
+      accessorFn: getValue,
+      header: ({ column }: { column: import('@tanstack/react-table').Column<Operation> }) => (
+        <button
+          type="button"
+          className="-ml-3 inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-xs font-medium hover:bg-accent"
+          onClick={column.getToggleSortingHandler()}
+        >
+          {label}
+          <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+        </button>
+      ),
+    });
+    return [
+      {
+        id: 'select',
+        enableSorting: false,
+        header: ({ table }) => (
+          <Checkbox
+            aria-label={t('dashboard.selectAllOperations')}
+            checked={
+              table.getIsAllPageRowsSelected() ||
+              (table.getIsSomePageRowsSelected() && 'indeterminate')
+            }
+            onCheckedChange={(checked) => table.toggleAllPageRowsSelected(!!checked)}
+          />
+        ),
+        cell: ({ row }) => (
+          <Checkbox
+            aria-label={t('dashboard.selectOperation')}
+            checked={row.getIsSelected()}
+            onCheckedChange={(checked) => row.toggleSelected(!!checked)}
+          />
+        ),
+      },
+      sortable('symbol', t('dashboard.operationAsset'), (operation) => operation.symbol),
+      sortable('type', t('dashboard.type'), (operation) => operation.type),
+      sortable('date', t('dashboard.date'), (operation) => operation.date),
+      sortable('quantity', t('dashboard.quantity'), (operation) => Number(operation.quantity)),
+      sortable('unitPriceEur', t('dashboard.unitPrice'), (operation) =>
+        Number(operation.unitPriceEur),
+      ),
+      sortable('marketChange', t('dashboard.operationChange'), (operation) => {
+        if (operationEffects.get(operation.type) !== 'BUY') return Number.NEGATIVE_INFINITY;
+        const currentPrice = prices.prices[operation.symbol];
+        const purchasePrice = Number(operation.unitPriceEur);
+        return currentPrice == null || purchasePrice <= 0
+          ? Number.NEGATIVE_INFINITY
+          : ((currentPrice - purchasePrice) / purchasePrice) * 100;
+      }),
+      sortable(
+        'total',
+        t('dashboard.total'),
+        (operation) =>
+          Number(operation.quantity) * Number(operation.unitPriceEur) + Number(operation.feeEur),
+      ),
+      { id: 'actions', enableSorting: false, header: '' },
+    ];
+  }, [operationEffects, prices, t]);
+  // TanStack Table's stateful API is intentionally used outside React Compiler memoization.
+  // oxlint-disable-next-line react(incompatible-library)
+  const operationsTable = useReactTable({
+    data: filteredOperations,
+    columns: operationColumns,
+    state: { sorting: operationSorting, rowSelection: operationRowSelection },
+    onSortingChange: setOperationSorting,
+    onRowSelectionChange: setOperationRowSelection,
+    getRowId: (operation) => operation.id,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    autoResetPageIndex: false,
+    initialState: { pagination: { pageSize: 10 } },
+  });
+  const availableOperationTypes = operationTypes.filter((type) =>
+    editingOperation
+      ? type.ownerId === (editingOperation.ownerId ?? null)
+      : type.ownerId === user?.id,
+  );
+  const navTo = (id: string, setting?: 'profile' | 'account' | 'application') => {
+    const section = setting ?? 'profile';
+    if (id === 'settings') setSettingsSection(section);
+    setActiveNav(id);
+    const paths: Record<string, string> = {
+      overview: '/',
+      operations: '/operations',
+      assets: '/assets',
+      settings: `/settings/${section}`,
+      users: '/admin/users',
+      roles: '/admin/roles',
+      permissions: '/admin/permissions',
+    };
+    navigate(paths[id] ?? '/');
+  };
+  const signOut = async () => {
+    await fetch('/api/v1/auth/logout', { method: 'POST' });
+    setUser(null);
+    setAuthenticated(false);
+    navigate('/');
+  };
+  const isAdmin = user?.roles.includes('admin') ?? false;
+  const selectedTheme = localStorage.getItem('crypto-theme') ?? 'light';
+  const setTheme = (theme: 'light' | 'dark' | 'system') => {
+    localStorage.setItem('crypto-theme', theme);
+    setDarkMode(
+      theme === 'dark' ||
+        (theme === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches),
+    );
+  };
+  const updateAccentColor = (color: string) => {
+    setAccentColor(color);
+    localStorage.setItem('crypto-accent-color', color);
+  };
+  const primaryHsl = (() => {
+    const hex = accentColor.replace('#', '');
+    const values = [0, 2, 4].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+    const max = Math.max(...values),
+      min = Math.min(...values);
+    const lightness = (max + min) / 2;
+    let hue = 0,
+      saturation = 0;
+    if (max !== min) {
+      const delta = max - min;
+      saturation = lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+      if (max === values[0])
+        hue = (values[1] - values[2]) / delta + (values[1] < values[2] ? 6 : 0);
+      else if (max === values[1]) hue = (values[2] - values[0]) / delta + 2;
+      else hue = (values[0] - values[1]) / delta + 4;
+      hue /= 6;
+    }
+    return `${Math.round(hue * 360)} ${Math.round(saturation * 100)}% ${Math.round(lightness * 100)}%`;
+  })();
+  const primaryForeground =
+    Number(primaryHsl.split(' ')[2].replace('%', '')) > 58 ? '222 84% 5%' : '0 0% 100%';
+
+  if (checkingSession)
+    return (
+      <div className="auth-loading">
+        <span className="brand-icon">
+          <Coins size={20} />
+        </span>
+      </div>
+    );
+  if (!authenticated)
+    return (
+      <LoginPage
+        onLogin={(nextUser) => {
+          setUser({
+            ...nextUser,
+            avatar: nextUser.avatar ?? localStorage.getItem(`crypto-avatar:${nextUser.id}`),
+          });
+          setAuthenticated(true);
+        }}
+      />
+    );
+
+  return (
+    <div
+      className={`admin-frame${darkMode ? ' dark' : ''}`}
+      data-theme={darkMode ? 'dark' : 'light'}
+      style={
+        {
+          '--primary': primaryHsl,
+          '--primary-foreground': primaryForeground,
+          '--ring': primaryHsl,
+          '--sidebar-primary': primaryHsl,
+          '--sidebar-ring': primaryHsl,
+        } as React.CSSProperties
+      }
+    >
+      <SidebarProvider>
+        <AppSidebar
+          user={user}
+          activeNav={activeNav}
+          operationCount={operations.length}
+          onNavigate={navTo}
+          onNotifications={() => setNotificationsOpen(true)}
+        />
+        <SidebarInset className="admin-main min-w-0">
+          <header className="admin-header">
+            <HeaderSidebarToggle label={t('header.openNavigation')} />
+            <div className="breadcrumbs">
+              <span>{t('header.workspace')}</span>
+              <b>/</b>
+              <strong>
+                {activeNav === 'settings'
+                  ? t('settings.title')
+                  : activeNav === 'users'
+                    ? t('nav.users')
+                    : activeNav === 'roles'
+                      ? t('nav.roles')
+                      : activeNav === 'permissions'
+                        ? t('nav.permissions')
+                        : activeNav === 'operations'
+                          ? t('nav.operations')
+                          : activeNav === 'assets'
+                            ? t('nav.assets')
+                            : t('nav.summary')}
+              </strong>
+            </div>
+            <div className="header-actions min-w-0">
+              <Button
+                type="button"
+                variant="outline"
+                className="relative h-8 w-[min(36vw,220px)] min-w-[110px] shrink justify-start whitespace-nowrap rounded-md bg-muted/25 text-sm font-normal text-muted-foreground shadow-none hover:bg-muted/50 sm:pr-12 md:w-40 lg:w-56 xl:w-64"
+                onClick={() => setCommandOpen(true)}
+                aria-label={t('header.searchLabel')}
+              >
+                <Search
+                  aria-hidden="true"
+                  className="absolute left-1.5 top-1/2 size-4 -translate-y-1/2"
+                />
+                <span className="ml-3 min-w-0 truncate whitespace-nowrap">
+                  {t('header.search')}
+                </span>
+                <kbd className="pointer-events-none absolute right-[0.3rem] top-[0.3rem] hidden h-5 select-none items-center gap-1 rounded border bg-muted px-1.5 font-mono text-[10px] font-medium opacity-100 sm:flex">
+                  <span className="text-xs">⌘</span>K
+                </kbd>
+              </Button>
+              <button
+                className="header-icon shrink-0"
+                aria-label={t('header.notifications')}
+                onClick={() => setNotificationsOpen(true)}
+              >
+                <Bell size={17} />
+                {notificationUnread && <i />}
+              </button>
+              <DropdownMenu modal={false}>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 rounded-full"
+                    aria-label={t('header.toggleTheme')}
+                  >
+                    {darkMode ? <Moon /> : <Sun />}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="min-w-36">
+                  {(['light', 'dark', 'system'] as const).map((theme) => (
+                    <DropdownMenuItem key={theme} onSelect={() => setTheme(theme)}>
+                      {theme === 'light' ? <Sun /> : theme === 'dark' ? <Moon /> : <Monitor />}
+                      <span className="flex-1">
+                        {t(
+                          theme === 'light'
+                            ? 'settings.themeLight'
+                            : theme === 'dark'
+                              ? 'settings.themeDark'
+                              : 'settings.themeSystem',
+                        )}
+                      </span>
+                      {selectedTheme === theme && <Check className="size-4 text-primary" />}
+                    </DropdownMenuItem>
+                  ))}
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <LanguageSwitcher />
+              <span className="header-divider" />
+              <details className="profile-menu">
+                <summary aria-label={t('header.profileMenu')}>
+                  <Avatar className="size-8">
+                    <AvatarImage src={user?.avatar ?? undefined} alt={user?.name} />
+                    <AvatarFallback>{(user?.name ?? 'A').slice(0, 1).toUpperCase()}</AvatarFallback>
+                  </Avatar>
+                </summary>
+                <div className="profile-popover">
+                  <b>{user?.name}</b>
+                  <small>{user?.email}</small>
+                  <button onClick={() => navTo('settings', 'profile')}>
+                    <CircleDollarSign size={14} />
+                    {t('header.profile')}
+                  </button>
+                  <button onClick={() => navTo('settings', 'account')}>
+                    <Settings size={14} />
+                    {t('header.account')}
+                  </button>
+                  <button onClick={() => void signOut()}>
+                    <LogOut size={14} />
+                    {t('header.signOut')}
+                  </button>
+                </div>
+              </details>
+            </div>
+          </header>
+          <main className="shell flex flex-col gap-6">
+            {activeNav === 'settings' ? (
+              <SettingsPage
+                key={settingsSection}
+                user={user}
+                theme={selectedTheme}
+                setTheme={setTheme}
+                setLanguage={setLanguage}
+                signOut={signOut}
+                initialSection={settingsSection}
+                accentColor={accentColor}
+                setAccentColor={updateAccentColor}
+              />
+            ) : activeNav === 'users' && isAdmin ? (
+              <AdminManagement />
+            ) : editingOperation || creatingOperation ? (
+              <form onSubmit={(event) => void save(event)} className="grid gap-4">
+                <div className="flex items-center gap-3">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={t('operation.cancel')}
+                    onClick={closeOperationEditor}
+                  >
+                    <ChevronLeft className="size-4" />
+                  </Button>
+                  <div className="min-w-0 flex-1">
+                    <h1 className="text-2xl font-bold tracking-tight">
+                      {t(editingOperation ? 'operation.editTitle' : 'operation.dialogTitle')}
+                    </h1>
+                    <p className="text-sm text-muted-foreground">
+                      {editingOperation
+                        ? `${editingOperation.symbol} · ${new Date(`${editingOperation.date}T12:00:00`).toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US')}`
+                        : t('operation.dialogDescription')}
+                    </p>
+                  </div>
+                  <Button type="button" variant="outline" onClick={closeOperationEditor}>
+                    {t('operation.cancel')}
+                  </Button>
+                  <Button
+                    type="submit"
+                    disabled={
+                      creatingOperation &&
+                      (operationQuoteQuery.isPending || !operationQuoteQuery.data)
+                    }
+                  >
+                    {editingOperation ? <Check className="size-4" /> : <Plus className="size-4" />}
+                    {t(editingOperation ? 'operation.saveChanges' : 'operation.save')}
+                  </Button>
+                </div>
+                {error && <div className="error">{error}</div>}
+                <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_350px]">
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t('operation.detailsTitle')}</CardTitle>
+                      <CardDescription>{t('operation.dialogDescription')}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-5 sm:grid-cols-2">
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.type')}
+                        <Select
+                          value={form.type}
+                          onValueChange={(type) => {
+                            if (type === '__manage_types__') {
+                              setManageTypes(true);
+                              return;
+                            }
+                            setForm({ ...form, type });
+                          }}
+                        >
+                          <SelectTrigger className="font-normal">
+                            <SelectValue placeholder={t('operation.selectType')} />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {availableOperationTypes.map((type) => (
+                              <SelectItem key={type.code} value={type.code}>
+                                {type.name}
+                              </SelectItem>
+                            ))}
+                            <SelectSeparator />
+                            <SelectItem value="__manage_types__">
+                              <span className="flex items-center gap-2">
+                                <Pencil className="size-4" />
+                                {t('operation.manageTypes')}
+                              </span>
+                            </SelectItem>
+                          </SelectContent>
+                        </Select>
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.asset')}
+                        <AssetSelector
+                          value={form.symbol}
+                          coins={coinCatalog}
+                          disabled={!!editingOperation}
+                          personalSymbols={[
+                            ...new Set(operations.map((operation) => operation.symbol)),
+                          ]}
+                          onChange={(symbol) => setForm({ ...form, symbol })}
+                        />
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.date')}
+                        <DatePicker
+                          value={form.date}
+                          disabled={!!editingOperation}
+                          onChange={(date) => setForm({ ...form, date })}
+                        />
+                        {editingOperation && (
+                          <small className="font-normal text-muted-foreground">
+                            {t('operation.quotedAssetDateLocked')}
+                          </small>
+                        )}
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.quantity')}
+                        <input
+                          className="h-10 rounded-md border border-input bg-background px-3 font-normal"
+                          required
+                          type="number"
+                          min="1"
+                          step="1"
+                          inputMode="numeric"
+                          value={form.quantity}
+                          onChange={(e) => setForm({ ...form, quantity: e.target.value })}
+                        />
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.unitPrice')}
+                        <input
+                          className="h-10 cursor-not-allowed rounded-md border border-input bg-muted px-3 font-normal text-muted-foreground"
+                          required
+                          type="number"
+                          readOnly
+                          aria-readonly="true"
+                          value={displayedUnitPrice}
+                        />
+                        {creatingOperation ? (
+                          operationQuoteQuery.isPending ? (
+                            <small className="font-normal text-muted-foreground">
+                              {t('operation.quoteLoading')}
+                            </small>
+                          ) : operationQuoteQuery.data ? (
+                            <small className="font-normal text-muted-foreground">
+                              {t(
+                                operationQuoteQuery.data.source === 'coingecko-daily'
+                                  ? 'operation.dailyQuoteNote'
+                                  : 'operation.spotQuoteNote',
+                                {
+                                  date: new Intl.DateTimeFormat(
+                                    language === 'es' ? 'es-ES' : 'en-US',
+                                    { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
+                                  ).format(new Date(operationQuoteQuery.data.quotedAt)),
+                                },
+                              )}
+                            </small>
+                          ) : (
+                            <small className="font-normal text-destructive">
+                              {t('operation.quoteUnavailable')}
+                            </small>
+                          )
+                        ) : editingOperation?.priceQuotedAt ? (
+                          <small className="font-normal text-muted-foreground">
+                            {t(
+                              editingOperation.priceQuoteSource === 'coingecko-daily'
+                                ? 'operation.dailyQuoteNote'
+                                : 'operation.spotQuoteNote',
+                              {
+                                date: new Intl.DateTimeFormat(
+                                  language === 'es' ? 'es-ES' : 'en-US',
+                                  { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
+                                ).format(new Date(editingOperation.priceQuotedAt)),
+                              },
+                            )}
+                          </small>
+                        ) : (
+                          <small className="font-normal text-muted-foreground">
+                            {t('operation.quoteLegacyNote')}
+                          </small>
+                        )}
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium">
+                        {t('operation.fee')}
+                        <input
+                          className="h-10 rounded-md border border-input bg-background px-3 font-normal"
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={form.feeEur}
+                          onChange={(e) => setForm({ ...form, feeEur: e.target.value })}
+                        />
+                      </label>
+                      <label className="grid gap-2 text-sm font-medium sm:col-span-2">
+                        {t('operation.notes')}
+                        <textarea
+                          className="min-h-24 rounded-md border border-input bg-background p-3 font-normal"
+                          value={form.notes}
+                          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+                        />
+                      </label>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardHeader>
+                      <CardTitle>{t('operation.summaryTitle')}</CardTitle>
+                    </CardHeader>
+                    <CardContent className="space-y-4 text-sm">
+                      <div>
+                        <p className="text-muted-foreground">{t('operation.asset')}</p>
+                        <div className="mt-1 flex items-center gap-3">
+                          {assetLogo(form.symbol) ? (
+                            <img
+                              src={assetLogo(form.symbol)!}
+                              alt=""
+                              className="size-9 rounded-full object-contain"
+                            />
+                          ) : (
+                            <span className={`coin-mark ${form.symbol.toLowerCase()}`}>
+                              {form.symbol.slice(0, 1) || '◆'}
+                            </span>
+                          )}
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold">{assetName(form.symbol)}</p>
+                            <p className="text-xs text-muted-foreground">{form.symbol || '—'}</p>
+                          </div>
+                        </div>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t('operation.quantity')}</p>
+                        <p className="font-semibold">{form.quantity || '—'}</p>
+                      </div>
+                      <div>
+                        <p className="text-muted-foreground">{t('operation.total')}</p>
+                        <p className="text-lg font-bold">
+                          {currency.format(
+                            (Number(form.quantity) || 0) * (Number(displayedUnitPrice) || 0) +
+                              (Number(form.feeEur) || 0),
+                          )}
+                        </p>
+                      </div>
+                      {formOperationEffect === 'BUY' && (
+                        <div className="rounded-md border bg-muted/20 p-3 sm:col-span-2">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
+                            <div>
+                              <p className="text-xs text-muted-foreground">
+                                {t('operation.currentQuote')}
+                              </p>
+                              <p className="font-semibold">
+                                {currentOperationPrice == null
+                                  ? currentOperationQuoteQuery.isPending
+                                    ? t('operation.quoteLoading')
+                                    : '—'
+                                  : currency.format(currentOperationPrice)}
+                              </p>
+                            </div>
+                            {Number(displayedUnitPrice) > 0 && (
+                              <OperationPriceComparison
+                                purchasePrice={Number(displayedUnitPrice)}
+                                currentPrice={currentOperationPrice}
+                                purchaseLabel={t('operation.purchasePrice')}
+                                currentLabel={t('operation.currentQuote')}
+                                changeLabel={t('operation.priceChange')}
+                                formatValue={(amount) => currency.format(amount)}
+                                locale={language === 'es' ? 'es-ES' : 'en-US'}
+                              />
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                </div>
+                <Dialog
+                  open={manageTypes}
+                  onOpenChange={(open) => {
+                    setManageTypes(open);
+                    if (!open) {
+                      setEditingType(null);
+                      setTypeDraft({ name: '', effect: 'BUY', color: '#16a34a' });
+                    }
+                  }}
+                >
+                  <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>{t('operation.typesTitle')}</DialogTitle>
+                      <DialogDescription>{t('operation.typesDescription')}</DialogDescription>
+                    </DialogHeader>
+                    <div className="space-y-5">
+                      <div className="grid gap-3 rounded-md border p-4 sm:grid-cols-[minmax(0,1fr)_200px_110px_auto] sm:items-end">
+                        <label className="grid gap-2 text-sm font-medium">
+                          {t('operation.typeName')}
+                          <input
+                            className="h-10 rounded-md border border-input bg-background px-3 font-normal"
+                            maxLength={80}
+                            value={typeDraft.name}
+                            onChange={(event) =>
+                              setTypeDraft({ ...typeDraft, name: event.target.value })
+                            }
+                          />
+                        </label>
+                        <label className="grid gap-2 text-sm font-medium">
+                          {t('operation.typeEffect')}
+                          <Select
+                            value={typeDraft.effect}
+                            onValueChange={(effect: 'BUY' | 'SELL') =>
+                              setTypeDraft({
+                                ...typeDraft,
+                                effect,
+                                color:
+                                  typeDraft.color || (effect === 'BUY' ? '#16a34a' : '#dc2626'),
+                              })
+                            }
+                          >
+                            <SelectTrigger className="font-normal">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="BUY">{t('operation.effectBuy')}</SelectItem>
+                              <SelectItem value="SELL">{t('operation.effectSell')}</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </label>
+                        <label className="grid gap-2 text-sm font-medium">
+                          {t('operation.badgeColor')}
+                          <input
+                            className="h-10 w-full cursor-pointer rounded-md border border-input bg-background p-1"
+                            type="color"
+                            value={typeDraft.color}
+                            aria-label={t('operation.badgeColor')}
+                            onChange={(event) =>
+                              setTypeDraft({ ...typeDraft, color: event.target.value })
+                            }
+                          />
+                        </label>
+                        <div className="flex gap-2">
+                          <Button
+                            type="button"
+                            disabled={!typeDraft.name.trim()}
+                            onClick={() => void saveOperationType()}
+                          >
+                            {editingType ? t('operation.saveType') : t('operation.createType')}
+                          </Button>
+                          {editingType && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              onClick={() => {
+                                setEditingType(null);
+                                setTypeDraft({ name: '', effect: 'BUY', color: '#16a34a' });
+                              }}
+                            >
+                              {t('operation.cancel')}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="divide-y rounded-md border">
+                        {availableOperationTypes.map((type) => (
+                          <div key={type.code} className="flex items-center gap-3 p-3">
+                            <span
+                              className="size-3 rounded-full border"
+                              style={{
+                                backgroundColor:
+                                  type.color ?? (type.effect === 'BUY' ? '#16a34a' : '#dc2626'),
+                              }}
+                            />
+                            <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                              {type.name}
+                            </span>
+                            <span className="text-xs text-muted-foreground">
+                              {t(
+                                type.effect === 'BUY'
+                                  ? 'operation.effectBuy'
+                                  : 'operation.effectSell',
+                              )}
+                            </span>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => startEditType(type)}
+                            >
+                              <Pencil className="size-4" />
+                              {t('operation.editType')}
+                            </Button>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </form>
+            ) : (
+              <>
+                {activeNav === 'overview' && (
+                  <section
+                    id="overview"
+                    className="flex flex-col gap-4 pt-3 sm:flex-row sm:items-end sm:justify-between"
+                  >
+                    <div className="space-y-2">
+                      <p className="text-sm font-medium text-muted-foreground">
+                        {t('dashboard.eyebrow')}
+                      </p>
+                      <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                        {t('dashboard.titleStart')}{' '}
+                        <span className="text-primary">{t('dashboard.titleAccent')}</span>
+                      </h1>
+                      <p className="max-w-2xl text-sm text-muted-foreground">
+                        {t('dashboard.description')}
+                      </p>
+                    </div>
+                    <Button onClick={createOperation}>
+                      <Plus className="size-4" />
+                      {t('dashboard.newOperation')}
+                    </Button>
+                  </section>
+                )}
+                {error && <div className="error">{error}</div>}
+                {activeNav === 'overview' && (
+                  <>
+                    <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+                      <StatCard
+                        title={t('dashboard.portfolioValue')}
+                        value={currency.format(value)}
+                        description={t('dashboard.estimatedValue')}
+                        icon={WalletCards}
+                        tooltip={t('dashboard.estimatedValue')}
+                        sparklineColor="#22c55e"
+                      />
+                      <StatCard
+                        title={t('dashboard.totalCost')}
+                        value={currency.format(invested)}
+                        description={t('dashboard.netCapital')}
+                        icon={CircleDollarSign}
+                        tooltip={t('dashboard.netCapital')}
+                        sparklineColor="#3b82f6"
+                      />
+                      <StatCard
+                        title={t('dashboard.performance')}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${currency.format(portfolioChange)}`}
+                        description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
+                        icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
+                        tooltip={t('dashboard.performanceHelp')}
+                        sparklineColor={portfolioChange >= 0 ? '#22c55e' : '#ef4444'}
+                      />
+                      <StatCard
+                        title={t('dashboard.allOperations')}
+                        value={String(operations.length)}
+                        description={t('dashboard.recordedOperations')}
+                        icon={ReceiptText}
+                        tooltip={t('dashboard.allOperationsDescription')}
+                        sparklineColor="#a855f7"
+                      />
+                    </section>
+                    <section className="grid min-w-0 gap-4 xl:grid-cols-2">
+                      <Card className="min-w-0">
+                        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                          <div>
+                            <CardTitle>{t('dashboard.composition')}</CardTitle>
+                            <CardDescription>{t('dashboard.netBalance')}</CardDescription>
+                          </div>
+                          <Button variant="ghost" size="sm" onClick={() => navTo('assets')}>
+                            {t('dashboard.viewAssets')}
+                            <ArrowUpRight className="size-4" />
+                          </Button>
+                        </CardHeader>
+                        <CardContent>
+                          {holdings.length ? (
+                            <div className="space-y-5">
+                              {holdings.map(([symbol], index) => {
+                                const item = portfolioComposition[index];
+                                const share =
+                                  compositionTotal > 0 ? (item.amount / compositionTotal) * 100 : 0;
+                                return (
+                                  <div key={symbol} className="space-y-2">
+                                    <div className="flex items-center justify-between gap-3 text-sm">
+                                      <span className="flex min-w-0 items-center gap-2">
+                                        {assetLogo(symbol) ? (
+                                          <img
+                                            src={assetLogo(symbol)!}
+                                            alt=""
+                                            className="size-7 rounded-full object-contain"
+                                          />
+                                        ) : (
+                                          <span
+                                            className={`coin-mark small ${symbol.toLowerCase()}`}
+                                          >
+                                            {symbol.slice(0, 1)}
+                                          </span>
+                                        )}
+                                        <span className="truncate font-medium">
+                                          {assetName(symbol)}{' '}
+                                          <span className="text-muted-foreground">{symbol}</span>
+                                        </span>
+                                      </span>
+                                      <span className="shrink-0 text-right tabular-nums">
+                                        <span className="font-medium">
+                                          {item.amount ? currency.format(item.amount) : '—'}
+                                        </span>
+                                        <span className="ml-2 text-xs text-muted-foreground">
+                                          {share.toLocaleString(
+                                            language === 'es' ? 'es-ES' : 'en-US',
+                                            { maximumFractionDigits: 1 },
+                                          )}
+                                          %
+                                        </span>
+                                      </span>
+                                    </div>
+                                    <div
+                                      role="progressbar"
+                                      aria-label={`${assetName(symbol)} ${share.toFixed(1)}%`}
+                                      aria-valuenow={Math.round(share)}
+                                      aria-valuemin={0}
+                                      aria-valuemax={100}
+                                      className="h-2 overflow-hidden rounded-full bg-muted"
+                                    >
+                                      <div
+                                        className="h-full rounded-full transition-[width]"
+                                        style={{
+                                          width: `${Math.min(share, 100)}%`,
+                                          backgroundColor: item.color,
+                                        }}
+                                      />
+                                    </div>
+                                  </div>
+                                );
+                              })}
+                            </div>
+                          ) : (
+                            <div className="flex flex-col items-center gap-3 py-8 text-center">
+                              <span className="grid size-12 place-items-center rounded-full bg-muted">
+                                <WalletCards className="size-5 text-muted-foreground" />
+                              </span>
+                              <p className="font-medium">{t('dashboard.holdingsEmpty')}</p>
+                              <Button size="sm" onClick={createOperation}>
+                                <Plus className="size-4" />
+                                {t('dashboard.addOperation')}
+                              </Button>
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                      <Card className="min-w-0">
+                        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+                          <div>
+                            <CardTitle>{t('dashboard.watchlist')}</CardTitle>
+                            <CardDescription>{t('dashboard.watchlistDescription')}</CardDescription>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            aria-label={t('dashboard.update')}
+                            disabled={pricesRefreshing}
+                            onClick={() => void load(true)}
+                          >
+                            <RefreshCw
+                              className={`size-4${pricesRefreshing ? ' animate-spin' : ''}`}
+                            />
+                          </Button>
+                        </CardHeader>
+                        <CardContent className="space-y-1">
+                          {trackedSymbols.length ? (
+                            trackedSymbols.slice(0, 6).map((symbol) => (
+                              <div
+                                className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50"
+                                key={symbol}
+                              >
+                                {assetLogo(symbol) ? (
+                                  <img
+                                    src={assetLogo(symbol)!}
+                                    alt=""
+                                    className="size-8 rounded-full"
+                                  />
+                                ) : (
+                                  <span className={`coin-mark small ${symbol.toLowerCase()}`}>
+                                    {symbol.slice(0, 1)}
+                                  </span>
+                                )}
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm font-semibold">
+                                    {assetName(symbol)}
+                                  </p>
+                                  <p className="text-xs text-muted-foreground">{symbol}</p>
+                                </div>
+                                <strong className="text-sm">
+                                  {prices.prices[symbol] == null
+                                    ? '—'
+                                    : currency.format(prices.prices[symbol]!)}
+                                </strong>
+                              </div>
+                            ))
+                          ) : (
+                            <div className="py-8 text-center text-sm text-muted-foreground">
+                              {t('dashboard.watchlistEmpty')}
+                            </div>
+                          )}
+                        </CardContent>
+                      </Card>
+                    </section>
+                    <section className="grid gap-4 xl:grid-cols-2">
+                      <OperationVolumeChart
+                        data={operationsByMonth}
+                        title={t('dashboard.operationVolume')}
+                        description={t('dashboard.operationVolumeDescription')}
+                        buyLabel={t('dashboard.buy')}
+                        sellLabel={t('dashboard.sell')}
+                        emptyLabel={t('dashboard.operationVolumeEmpty')}
+                        formatValue={(amount) => currency.format(amount)}
+                      />
+                      <FeaturedNewsCard
+                        title={t('dashboard.featuredNews')}
+                        description={t('dashboard.featuredNewsDescription')}
+                        emptyLabel={t('dashboard.featuredNewsEmpty')}
+                        viewAllLabel={t('dashboard.viewAllNews')}
+                        readArticleLabel={t('dashboard.readNewsArticle')}
+                        modalDescription={t('dashboard.featuredNewsModalDescription')}
+                        language={language}
+                      />
+                    </section>
+                  </>
+                )}
+                {activeNav === 'assets' && (
+                  <>
+                    <section
+                      id="assets"
+                      className="flex flex-col gap-4 pt-3 sm:flex-row sm:items-end sm:justify-between"
+                    >
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium text-muted-foreground">
+                          {t('dashboard.marketEyebrow')}
+                        </p>
+                        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                          {t('dashboard.marketTitle')}
+                        </h1>
+                        <p className="max-w-2xl text-sm text-muted-foreground">
+                          {t('dashboard.assetsPageSubtitle')}
+                        </p>
+                      </div>
+                      <Button
+                        variant="outline"
+                        disabled={pricesRefreshing}
+                        onClick={() => void load(true)}
+                      >
+                        <RefreshCw className={`size-4${pricesRefreshing ? ' animate-spin' : ''}`} />
+                        {t('dashboard.update')}
+                      </Button>
+                    </section>
+                    <section className="grid gap-4 sm:grid-cols-3">
+                      <StatCard
+                        title={t('dashboard.portfolioValue')}
+                        value={currency.format(value)}
+                        description={t('dashboard.estimatedValue')}
+                        icon={WalletCards}
+                        tooltip={t('dashboard.estimatedValue')}
+                        sparklineColor="#22c55e"
+                      />
+                      <StatCard
+                        title={t('dashboard.performance')}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${currency.format(portfolioChange)}`}
+                        description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
+                        icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
+                        tooltip={t('dashboard.performanceHelp')}
+                        sparklineColor={portfolioChange >= 0 ? '#22c55e' : '#ef4444'}
+                      />
+                      <StatCard
+                        title={t('dashboard.trackedAssets')}
+                        value={String(trackedSymbols.length)}
+                        description={t('dashboard.trackedAssetsDescription')}
+                        icon={Eye}
+                        tooltip={t('dashboard.trackedAssetsDescription')}
+                        sparklineColor="#8b5cf6"
+                      />
+                    </section>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>{t('dashboard.watchlist')}</CardTitle>
+                        <CardDescription>{t('dashboard.watchlistDescription')}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        {trackedSymbols.length ? (
+                          <div className="overflow-x-auto">
+                            <Table className="min-w-[1160px] table-fixed">
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead className="w-[27%]">
+                                    {t('dashboard.operationAsset')}
+                                  </TableHead>
+                                  <TableHead className="w-[19%]">
+                                    {t('dashboard.marketPrice')}
+                                  </TableHead>
+                                  <TableHead className="w-[14%]">
+                                    {t('dashboard.quantity')}
+                                  </TableHead>
+                                  <TableHead className="w-[22%]">
+                                    {t('dashboard.estimatedGain')}
+                                  </TableHead>
+                                  <TableHead className="w-[18%] text-right">
+                                    {t('dashboard.positionValue')}
+                                  </TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {trackedSymbols.map((symbol) => {
+                                  const holding = holdings.find(([asset]) => asset === symbol)?.[1];
+                                  const quote = prices.prices[symbol];
+                                  const estimatedGain =
+                                    holding && quote != null
+                                      ? holding.quantity * quote - holding.invested
+                                      : null;
+                                  return (
+                                    <TableRow key={symbol}>
+                                      <TableCell>
+                                        <div className="flex items-center gap-3">
+                                          {assetLogo(symbol) ? (
+                                            <img
+                                              src={assetLogo(symbol)!}
+                                              alt=""
+                                              className="size-8 rounded-full"
+                                            />
+                                          ) : (
+                                            <span
+                                              className={`coin-mark small ${symbol.toLowerCase()}`}
+                                            >
+                                              {symbol.slice(0, 1)}
+                                            </span>
+                                          )}
+                                          <span>
+                                            <b>{assetName(symbol)}</b>
+                                            <span className="ml-2 text-xs text-muted-foreground">
+                                              {symbol}
+                                            </span>
+                                          </span>
+                                        </div>
+                                      </TableCell>
+                                      <TableCell>
+                                        {quote == null ? '—' : currency.format(quote)}
+                                      </TableCell>
+                                      <TableCell>
+                                        {holding ? quantityFmt.format(holding.quantity) : '—'}
+                                      </TableCell>
+                                      <TableCell className="whitespace-nowrap">
+                                        {holding && quote != null ? (
+                                          <div className="flex min-w-0 items-center gap-3">
+                                            <OperationPriceComparison
+                                              purchasePrice={holding.invested / holding.quantity}
+                                              currentPrice={quote}
+                                              purchaseLabel={t('operation.averageCost')}
+                                              currentLabel={t('operation.currentQuote')}
+                                              changeLabel={t('dashboard.estimatedGain')}
+                                              formatValue={(amount) => currency.format(amount)}
+                                              locale={language === 'es' ? 'es-ES' : 'en-US'}
+                                            />
+                                            <p
+                                              className={`whitespace-nowrap text-xs font-medium tabular-nums ${
+                                                estimatedGain! >= 0
+                                                  ? 'text-emerald-600 dark:text-emerald-400'
+                                                  : 'text-rose-600 dark:text-rose-400'
+                                              }`}
+                                            >
+                                              {estimatedGain! > 0 ? '+' : ''}
+                                              {currency.format(estimatedGain!)}
+                                            </p>
+                                          </div>
+                                        ) : (
+                                          '—'
+                                        )}
+                                      </TableCell>
+                                      <TableCell className="text-right font-semibold">
+                                        {holding && quote != null
+                                          ? currency.format(holding.quantity * quote)
+                                          : '—'}
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })}
+                              </TableBody>
+                            </Table>
+                          </div>
+                        ) : (
+                          <div className="py-10 text-center">
+                            <p className="font-medium">{t('dashboard.watchlistEmpty')}</p>
+                            <p className="mt-1 text-sm text-muted-foreground">
+                              {t('dashboard.watchlistSetupHint')}
+                            </p>
+                            <Button
+                              className="mt-4"
+                              variant="outline"
+                              onClick={() => navTo('settings', 'application')}
+                            >
+                              <Settings className="size-4" />
+                              {t('nav.settings')}
+                            </Button>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                    <Card>
+                      <CardHeader>
+                        <CardTitle>{t('dashboard.composition')}</CardTitle>
+                        <CardDescription>{t('dashboard.netBalance')}</CardDescription>
+                      </CardHeader>
+                      <CardContent>
+                        {holdings.length ? (
+                          <div className="grid gap-x-8 sm:grid-cols-2">
+                            {holdings.map(([symbol, h], index) => {
+                              const item = portfolioComposition[index];
+                              const share =
+                                compositionTotal > 0 ? (item.amount / compositionTotal) * 100 : 0;
+                              const quote = prices.prices[symbol];
+                              const marketValue = quote == null ? null : h.quantity * quote;
+                              const gain = marketValue == null ? null : marketValue - h.invested;
+                              return (
+                                <div
+                                  className="min-w-0 space-y-2 border-b py-3 text-sm"
+                                  key={symbol}
+                                >
+                                  <div className="flex min-w-0 items-center gap-3">
+                                    {assetLogo(symbol) ? (
+                                      <img
+                                        src={assetLogo(symbol)!}
+                                        alt=""
+                                        className="size-8 rounded-full"
+                                      />
+                                    ) : (
+                                      <span className={`coin-mark small ${symbol.toLowerCase()}`}>
+                                        {symbol.slice(0, 1)}
+                                      </span>
+                                    )}
+                                    <div className="min-w-0 flex-1">
+                                      <b>{assetName(symbol)}</b>
+                                      <p className="text-xs text-muted-foreground">
+                                        {quantityFmt.format(h.quantity)} {symbol}
+                                      </p>
+                                    </div>
+                                    <div className="text-right">
+                                      <strong className="tabular-nums">
+                                        {marketValue == null ? '—' : currency.format(marketValue)}
+                                      </strong>
+                                      <p className="text-xs text-muted-foreground">
+                                        {share.toLocaleString(
+                                          language === 'es' ? 'es-ES' : 'en-US',
+                                          {
+                                            maximumFractionDigits: 1,
+                                          },
+                                        )}
+                                        % {t('dashboard.portfolioValue')}
+                                      </p>
+                                    </div>
+                                  </div>
+                                  <div
+                                    role="progressbar"
+                                    aria-label={`${assetName(symbol)} ${share.toFixed(1)}%`}
+                                    aria-valuenow={Math.round(share)}
+                                    aria-valuemin={0}
+                                    aria-valuemax={100}
+                                    className="h-1.5 overflow-hidden rounded-full bg-muted"
+                                  >
+                                    <div
+                                      className="h-full rounded-full"
+                                      style={{
+                                        width: `${Math.min(share, 100)}%`,
+                                        backgroundColor: item.color,
+                                      }}
+                                    />
+                                  </div>
+                                  <p
+                                    className={`text-xs tabular-nums ${
+                                      gain == null
+                                        ? 'text-muted-foreground'
+                                        : gain >= 0
+                                          ? 'text-emerald-600 dark:text-emerald-400'
+                                          : 'text-rose-600 dark:text-rose-400'
+                                    }`}
+                                  >
+                                    {t('dashboard.estimatedGain')}:{' '}
+                                    {gain == null ? '—' : currency.format(gain)}
+                                  </p>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="flex flex-col items-center gap-3 py-8 text-center">
+                            <p className="text-sm text-muted-foreground">
+                              {t('dashboard.holdingsEmpty')}
+                            </p>
+                            <Button size="sm" onClick={createOperation}>
+                              <Plus className="size-4" />
+                              {t('dashboard.addOperation')}
+                            </Button>
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  </>
+                )}
+                {activeNav === 'operations' && (
+                  <>
+                    <section
+                      id="operations"
+                      className="flex flex-col gap-4 pt-3 sm:flex-row sm:items-end sm:justify-between"
+                    >
+                      <div className="space-y-2">
+                        <p className="text-sm font-medium text-muted-foreground">
+                          {t('dashboard.activityEyebrow')}
+                        </p>
+                        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+                          {t('dashboard.operationsTitle')}
+                        </h1>
+                        <p className="max-w-2xl text-sm text-muted-foreground">
+                          {t('dashboard.operationsSubtitle')}
+                        </p>
+                      </div>
+                    </section>
+                    <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                      <StatCard
+                        title={t('dashboard.allOperations')}
+                        value={String(operations.length)}
+                        description={t('dashboard.allOperationsDescription')}
+                        icon={ReceiptText}
+                        tooltip={t('dashboard.allOperationsDescription')}
+                        sparklineColor="#6366f1"
+                      />
+                      <StatCard
+                        title={t('dashboard.buyOperations')}
+                        value={String(
+                          operations.filter(
+                            (operation) =>
+                              operationTypes.find((type) => type.code === operation.type)
+                                ?.effect === 'BUY' || operation.type === 'BUY',
+                          ).length,
+                        )}
+                        description={t('dashboard.buyOperationsDescription')}
+                        icon={ArrowDownLeft}
+                        tooltip={t('dashboard.buyOperationsDescription')}
+                        sparklineColor="#10b981"
+                      />
+                      <StatCard
+                        title={t('dashboard.sellOperations')}
+                        value={String(
+                          operations.filter(
+                            (operation) =>
+                              operationTypes.find((type) => type.code === operation.type)
+                                ?.effect === 'SELL' || operation.type === 'SELL',
+                          ).length,
+                        )}
+                        description={t('dashboard.sellOperationsDescription')}
+                        icon={ArrowUpRight}
+                        tooltip={t('dashboard.sellOperationsDescription')}
+                        sparklineColor="#f97316"
+                      />
+                    </section>
+                    <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+                      <label className="flex h-9 min-w-0 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground sm:w-72">
+                        <Search className="size-4 shrink-0" />
+                        <input
+                          className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                          value={operationSearch}
+                          onChange={(event) => {
+                            setOperationSearch(event.target.value);
+                            operationsTable.setPageIndex(0);
+                          }}
+                          placeholder={t('header.search')}
+                        />
+                      </label>
+                      <div className="flex shrink-0 items-center gap-2">
+                        <OperationFilters
+                          values={operationFilters}
+                          types={operationTypes}
+                          symbols={[...new Set(operations.map((operation) => operation.symbol))]
+                            // oxlint-disable-next-line unicorn(no-array-sort)
+                            .sort()}
+                          onChange={(next) => {
+                            setOperationFilters(next);
+                            operationsTable.setPageIndex(0);
+                          }}
+                          onClear={() => {
+                            setOperationFilters({ type: '', symbol: '', dateFrom: '', dateTo: '' });
+                            operationsTable.setPageIndex(0);
+                          }}
+                        />
+                        <DataTableViewOptions
+                          table={operationsTable}
+                          columnLabels={{
+                            select: t('dashboard.selectOperation'),
+                            symbol: t('dashboard.operationAsset'),
+                            type: t('dashboard.type'),
+                            date: t('dashboard.date'),
+                            quantity: t('dashboard.quantity'),
+                            unitPriceEur: t('dashboard.unitPrice'),
+                            marketChange: t('dashboard.operationChange'),
+                            total: t('dashboard.total'),
+                          }}
+                        />
+                        <Button onClick={createOperation}>
+                          <Plus className="size-4" />
+                          {t('dashboard.newOperation')}
+                        </Button>
+                      </div>
+                    </div>
+                    <OperationsBulkActions
+                      selectedCount={Object.values(operationRowSelection).filter(Boolean).length}
+                      total={operations.length}
+                      onClear={() => setOperationRowSelection({})}
+                    >
+                      <DropdownMenuItem
+                        className="text-destructive focus:text-destructive"
+                        onClick={() => void removeSelectedOperations()}
+                      >
+                        <Trash2 className="mr-2 size-4" />
+                        {t('dashboard.deleteSelected')}
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onClick={exportSelectedOperations}>
+                        <Download className="mr-2 size-4" />
+                        {t('dashboard.exportExcel')}
+                      </DropdownMenuItem>
+                    </OperationsBulkActions>
+                    <Card id="operations-table" className="scroll-mt-20">
+                      <CardHeader>
+                        <CardTitle>{t('dashboard.operationsTitle')}</CardTitle>
+                        <CardDescription>{t('dashboard.operationsSubtitle')}</CardDescription>
+                      </CardHeader>
+                      <CardContent className="space-y-4">
+                        <div className="overflow-x-auto">
+                          <Table className="min-w-[700px]">
+                            <TableHeader>
+                              <TableRow>
+                                {operationsTable
+                                  .getHeaderGroups()
+                                  .map((group) =>
+                                    group.headers.map((header) => (
+                                      <TableHead key={header.id}>
+                                        {header.isPlaceholder
+                                          ? null
+                                          : flexRender(
+                                              header.column.columnDef.header,
+                                              header.getContext(),
+                                            )}
+                                      </TableHead>
+                                    )),
+                                  )}
+                              </TableRow>
+                            </TableHeader>
+                            <TableBody>
+                              {operationsTable.getRowModel().rows.length === 0 ? (
+                                <TableRow>
+                                  <TableCell colSpan={9} className="h-40 text-center">
+                                    <div className="mx-auto flex max-w-sm flex-col items-center gap-2">
+                                      <span className="text-2xl text-muted-foreground">↗</span>
+                                      <b>
+                                        {operations.length
+                                          ? t('dashboard.noResults')
+                                          : t('dashboard.noOperations')}
+                                      </b>
+                                      <span className="text-sm text-muted-foreground">
+                                        {operations.length
+                                          ? t('dashboard.searchHint')
+                                          : t('dashboard.firstOperationHint')}
+                                      </span>
+                                      <button
+                                        className="text-sm font-medium text-primary hover:underline"
+                                        onClick={createOperation}
+                                      >
+                                        {t('dashboard.addOperation')} →
+                                      </button>
+                                    </div>
+                                  </TableCell>
+                                </TableRow>
+                              ) : (
+                                operationsTable.getRowModel().rows.map(({ original: op, id }) => {
+                                  const opType = operationTypes.find(
+                                    (type) => type.code === op.type,
+                                  );
+                                  const effect =
+                                    opType?.effect ?? (op.type === 'BUY' ? 'BUY' : 'SELL');
+                                  const badgeColor =
+                                    opType?.color ?? (effect === 'BUY' ? '#16a34a' : '#dc2626');
+                                  const currentPrice = prices.prices[op.symbol];
+                                  const unitPrice = Number(op.unitPriceEur);
+                                  return (
+                                    <TableRow key={id}>
+                                      <TableCell>
+                                        <Checkbox
+                                          aria-label={t('dashboard.selectOperation')}
+                                          checked={
+                                            operationsTable.getRow(id)?.getIsSelected() ?? false
+                                          }
+                                          onCheckedChange={(checked) =>
+                                            operationsTable.getRow(id)?.toggleSelected(!!checked)
+                                          }
+                                        />
+                                      </TableCell>
+                                      <TableCell>
+                                        <span className="inline-flex items-center gap-2">
+                                          <CryptoLogo
+                                            symbol={op.symbol}
+                                            src={assetLogo(op.symbol)}
+                                          />
+                                          <b>{op.symbol}</b>
+                                        </span>
+                                      </TableCell>
+                                      <TableCell>
+                                        <Badge
+                                          variant="outline"
+                                          className="gap-1.5 whitespace-nowrap"
+                                          style={{
+                                            backgroundColor: `${badgeColor}20`,
+                                            borderColor: `${badgeColor}55`,
+                                            color: badgeColor,
+                                          }}
+                                        >
+                                          {effect === 'BUY' ? (
+                                            <ArrowDownLeft size={14} aria-hidden="true" />
+                                          ) : (
+                                            <ArrowUpRight size={14} aria-hidden="true" />
+                                          )}
+                                          {opType?.name ??
+                                            (effect === 'BUY'
+                                              ? t('dashboard.buy')
+                                              : t('dashboard.sell'))}
+                                        </Badge>
+                                      </TableCell>
+                                      <TableCell>
+                                        {new Date(`${op.date}T12:00:00`).toLocaleDateString(
+                                          language === 'es' ? 'es-ES' : 'en-US',
+                                          { day: '2-digit', month: 'short', year: 'numeric' },
+                                        )}
+                                      </TableCell>
+                                      <TableCell>
+                                        {quantityFmt.format(Number(op.quantity))}
+                                      </TableCell>
+                                      <TableCell>
+                                        {currency.format(Number(op.unitPriceEur))}
+                                      </TableCell>
+                                      <TableCell>
+                                        {effect !== 'BUY' ? (
+                                          <span className="text-muted-foreground">—</span>
+                                        ) : (
+                                          <OperationPriceComparison
+                                            purchasePrice={unitPrice}
+                                            currentPrice={currentPrice}
+                                            purchaseLabel={t('operation.purchasePrice')}
+                                            currentLabel={t('operation.currentQuote')}
+                                            changeLabel={t('operation.priceChange')}
+                                            formatValue={(amount) => currency.format(amount)}
+                                            locale={language === 'es' ? 'es-ES' : 'en-US'}
+                                          />
+                                        )}
+                                      </TableCell>
+                                      <TableCell>
+                                        <b>
+                                          {currency.format(
+                                            Number(op.quantity) * Number(op.unitPriceEur) +
+                                              Number(op.feeEur),
+                                          )}
+                                        </b>
+                                      </TableCell>
+                                      <TableCell>
+                                        <div className="flex items-center justify-end gap-1">
+                                          <Button
+                                            variant="ghost"
+                                            size="icon"
+                                            className="size-8"
+                                            onClick={() => editOperation(op)}
+                                            aria-label={t('operation.editTitle')}
+                                            title={t('operation.editTitle')}
+                                          >
+                                            <Pencil className="size-4" />
+                                          </Button>
+                                          <button
+                                            className="delete"
+                                            onClick={() => void remove(op.id)}
+                                            aria-label={t('dashboard.deleteOperation')}
+                                          >
+                                            <Trash2 size={15} />
+                                          </button>
+                                        </div>
+                                      </TableCell>
+                                    </TableRow>
+                                  );
+                                })
+                              )}
+                            </TableBody>
+                          </Table>
+                        </div>
+                        <DataTablePagination table={operationsTable} />
+                      </CardContent>
+                    </Card>
+                  </>
+                )}
+              </>
+            )}
+          </main>
+        </SidebarInset>
+      </SidebarProvider>
+      <GlobalCommandMenu
+        open={commandOpen}
+        onOpenChange={setCommandOpen}
+        operations={operations}
+        isAdmin={isAdmin}
+        onNavigate={navTo}
+        onThemeChange={setTheme}
+      />
+      <NotificationSlideout
+        isOpen={notificationsOpen}
+        unread={notificationUnread}
+        onUnreadChange={setNotificationUnread}
+        onClose={() => setNotificationsOpen(false)}
+        onSettings={() => navTo('settings', 'profile')}
+      />
+    </div>
+  );
+}
+
+function LoginPage({ onLogin }: { onLogin: (user: UserInfo) => void }) {
+  const { t, language, setLanguage } = useI18n();
+  const [copyrightYear] = useState(() => new Date().getFullYear());
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [remember, setRemember] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [mfaMode, setMfaMode] = useState<'password' | 'setup' | 'verify'>('password');
+  const [mfaDigits, setMfaDigits] = useState<string[]>(Array(6).fill(''));
+  const mfaCode = mfaDigits.join('');
+  const mfaCodeComplete = mfaDigits.every(Boolean);
+  const mfaInputRefs = useRef<Array<HTMLInputElement | null>>([]);
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaUri, setMfaUri] = useState('');
+  const [mfaCopied, setMfaCopied] = useState(false);
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const response = await fetch('/api/v1/auth/login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, password, remember }),
+      });
+      if (!response.ok)
+        throw new Error(
+          response.status >= 500 ? t('login.serviceUnavailable') : t('login.invalidCredentials'),
+        );
+      const payload = (await response.json()) as {
+        user?: UserInfo;
+        mfaRequired?: boolean;
+        mfaSetupRequired?: boolean;
+      };
+      if (payload.mfaSetupRequired) {
+        const setup = await fetch('/api/v1/auth/mfa/setup', { method: 'POST' });
+        if (!setup.ok) throw new Error(t('login.failed'));
+        const data = (await setup.json()) as { secret: string; otpauthUri: string };
+        setMfaSecret(data.secret);
+        setMfaUri(data.otpauthUri);
+        setMfaMode('setup');
+      } else if (payload.mfaRequired) {
+        setMfaMode('verify');
+      } else if (payload.user) onLogin(payload.user);
+      else throw new Error(t('login.failed'));
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('login.failed'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submitMfa(event: React.FormEvent) {
+    event.preventDefault();
+    setBusy(true);
+    setError('');
+    try {
+      const endpoint = mfaMode === 'setup' ? 'mfa/verify' : 'mfa/verify';
+      const response = await fetch(`/api/v1/auth/${endpoint}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ code: mfaCode }),
+      });
+      if (!response.ok) {
+        if (response.status === 401) {
+          let message = '';
+          try {
+            message = String(((await response.json()) as { message?: string }).message ?? '');
+          } catch {
+            // Use the generic MFA error when the API response has no JSON body.
+          }
+          throw new Error(
+            message === 'AUTH_MFA_CHALLENGE_EXPIRED'
+              ? t('login.mfaChallengeExpired')
+              : t('login.mfaInvalidCode'),
+          );
+        }
+        if (response.status === 403) throw new Error(t('login.mfaRequestRejected'));
+        if (response.status === 429) throw new Error(t('login.mfaRateLimited'));
+        if (response.status >= 500) throw new Error(t('login.serviceUnavailable'));
+        throw new Error(t('login.failed'));
+      }
+      const payload = (await response.json()) as { user: UserInfo };
+      onLogin(payload.user);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : t('login.failed'));
+      setMfaDigits(Array(6).fill(''));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function copyMfaSecret() {
+    try {
+      await navigator.clipboard.writeText(mfaSecret);
+      setMfaCopied(true);
+      window.setTimeout(() => setMfaCopied(false), 1800);
+    } catch {
+      setError(t('login.mfaCopyFailed'));
+    }
+  }
+
+  function setMfaDigit(index: number, value: string) {
+    const digit = value.replace(/\D/g, '').slice(-1);
+    const next = [...mfaDigits];
+    next[index] = digit;
+    setMfaDigits(next);
+    if (digit && index < 5) mfaInputRefs.current[index + 1]?.focus();
+  }
+
+  function pasteMfaCode(event: React.ClipboardEvent<HTMLInputElement>) {
+    const pasted = event.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
+    if (!pasted) return;
+    event.preventDefault();
+    setMfaDigits(
+      pasted
+        .padEnd(6, ' ')
+        .slice(0, 6)
+        .split('')
+        .map((digit) => digit.trim()),
+    );
+    mfaInputRefs.current[Math.min(pasted.length, 5)]?.focus();
+  }
+
+  return (
+    <main className="auth-shell">
+      <section className="auth-brand-panel">
+        <a href="/" className="auth-brand-lockup" aria-label={t('brand.name')}>
+          <span className="auth-brand-icon">
+            <Coins size={23} />
+          </span>
+        </a>
+        <div className="auth-brand-center">
+          <div className="auth-symbol">
+            <Coins size={35} />
+          </div>
+          <p className="auth-eyebrow">{t('login.eyebrow')}</p>
+          <h1>{t('login.headline')}</h1>
+          <p className="auth-brand-description">{t('login.description')}</p>
+          <ul className="auth-points">
+            <li>
+              <Check size={15} />
+              {t('login.featureOperations')}
+            </li>
+            <li>
+              <Check size={15} />
+              {t('login.featurePortfolio')}
+            </li>
+            <li>
+              <Check size={15} />
+              {t('login.featurePrices')}
+            </li>
+          </ul>
+          <div className="auth-secure-note">
+            <ShieldCheck size={14} />
+            {t('login.secureAccess')}
+          </div>
+        </div>
+        <small className="auth-copyright">© {copyrightYear} Cryptolio</small>
+        <div className="auth-orbit orbit-one" />
+        <div className="auth-orbit orbit-two" />
+      </section>
+      <section className="auth-form-side">
+        <div className="auth-language">
+          <span className="auth-welcome">{t('login.welcome')}</span>
+          <button
+            type="button"
+            className="auth-locale"
+            onClick={() => setLanguage(language === 'es' ? 'en' : 'es')}
+          >
+            {t('header.languageSwitch')}
+          </button>
+        </div>
+        <div className="auth-card">
+          <div className={`auth-title${mfaMode !== 'password' ? ' auth-title-mfa' : ''}`}>
+            <span className="auth-mobile-mark">
+              <Coins size={20} />
+            </span>
+            <h2>
+              {mfaMode === 'setup'
+                ? t('login.mfaSetupTitle')
+                : mfaMode === 'verify'
+                  ? t('login.mfaVerifyTitle')
+                  : t('login.title')}
+            </h2>
+            <p>
+              {mfaMode === 'setup'
+                ? t('login.mfaSetupDescription')
+                : mfaMode === 'verify'
+                  ? t('login.mfaVerifyDescription')
+                  : t('login.subtitle')}
+            </p>
+          </div>
+          {mfaMode !== 'password' &&
+            (mfaMode === 'setup' ? (
+              <section className="mfa-enrollment" aria-label={t('login.mfaSetupTitle')}>
+                <div className="mfa-step">
+                  <span className="mfa-step-number">1</span>
+                  <div className="mfa-step-content">
+                    <b>{t('login.mfaScanStep')}</b>
+                    <p>{t('login.mfaScanDescription')}</p>
+                  </div>
+                </div>
+                <div className="mfa-qr-stage">
+                  <div className="mfa-qr-frame">
+                    <QRCodeSVG value={mfaUri} size={176} level="M" />
+                  </div>
+                  <span>{t('login.mfaQrCaption')}</span>
+                </div>
+                <details className="mfa-manual-key">
+                  <summary>{t('login.mfaManualEntry')}</summary>
+                  <div>
+                    <code>{mfaSecret}</code>
+                    <button type="button" onClick={() => void copyMfaSecret()}>
+                      <Copy size={14} />
+                      {mfaCopied ? t('login.mfaCopied') : t('login.mfaCopy')}
+                    </button>
+                  </div>
+                </details>
+                <div className="mfa-step mfa-step-verify">
+                  <span className="mfa-step-number">2</span>
+                  <div className="mfa-step-content">
+                    <b>{t('login.mfaVerifyStep')}</b>
+                    <p>{t('login.mfaVerifyDescription')}</p>
+                  </div>
+                </div>
+              </section>
+            ) : (
+              <div className="mfa-verify-note">
+                <ShieldCheck size={18} />
+                <span>{t('login.mfaVerifyDescription')}</span>
+              </div>
+            ))}
+          <form
+            className="auth-form"
+            onSubmit={(event) => void (mfaMode === 'password' ? submit(event) : submitMfa(event))}
+          >
+            {mfaMode === 'password' && (
+              <>
+                <label>
+                  {t('login.email')}
+                  <input
+                    type="email"
+                    autoComplete="username"
+                    required
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder={t('login.emailPlaceholder')}
+                  />
+                </label>
+                <label className="password-label">
+                  {t('login.password')}
+                  <div className="password-field">
+                    <input
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete="current-password"
+                      required
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder={t('login.passwordPlaceholder')}
+                    />
+                    <button
+                      type="button"
+                      className="password-toggle"
+                      onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? t('login.hidePassword') : t('login.showPassword')}
+                    >
+                      {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
+                    </button>
+                  </div>
+                </label>
+                <label className="remember-option">
+                  <input
+                    type="checkbox"
+                    checked={remember}
+                    onChange={(event) => setRemember(event.target.checked)}
+                  />
+                  <span>{t('login.remember')}</span>
+                </label>
+              </>
+            )}
+            {mfaMode !== 'password' && (
+              <label>
+                {t('login.mfaCodeLabel')}
+                <div className="mfa-code-inputs" role="group" aria-label={t('login.mfaCodeLabel')}>
+                  {Array.from({ length: 6 }, (_, index) => (
+                    <input
+                      key={index}
+                      ref={(element) => {
+                        mfaInputRefs.current[index] = element;
+                      }}
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete={index === 0 ? 'one-time-code' : 'off'}
+                      aria-label={t('login.mfaDigitLabel', { count: index + 1 })}
+                      maxLength={1}
+                      value={mfaDigits[index]}
+                      onChange={(event) => {
+                        const entered = event.target.value.replace(/\D/g, '').slice(0, 6);
+                        if (entered.length > 1) {
+                          setMfaDigits(
+                            entered
+                              .padEnd(6, ' ')
+                              .slice(0, 6)
+                              .split('')
+                              .map((digit) => digit.trim()),
+                          );
+                          mfaInputRefs.current[Math.min(entered.length - 1, 5)]?.focus();
+                        } else {
+                          setMfaDigit(index, entered);
+                        }
+                      }}
+                      onPaste={pasteMfaCode}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Backspace' && !mfaCode[index] && index > 0) {
+                          setMfaDigit(index - 1, '');
+                          mfaInputRefs.current[index - 1]?.focus();
+                        }
+                        if (event.key === 'ArrowLeft' && index > 0)
+                          mfaInputRefs.current[index - 1]?.focus();
+                        if (event.key === 'ArrowRight' && index < 5)
+                          mfaInputRefs.current[index + 1]?.focus();
+                      }}
+                    />
+                  ))}
+                </div>
+              </label>
+            )}
+            {error && (
+              <div className="auth-error" role="alert">
+                {error}
+              </div>
+            )}
+            <button type="submit" disabled={busy || (mfaMode !== 'password' && !mfaCodeComplete)}>
+              {busy
+                ? t('login.submitting')
+                : mfaMode === 'password'
+                  ? t('login.submit')
+                  : mfaMode === 'setup'
+                    ? t('login.mfaConfirm')
+                    : t('login.mfaContinue')}
+            </button>
+          </form>
+          <p className="auth-card-footer">{t('login.privateNotice')}</p>
+        </div>
+      </section>
+    </main>
+  );
+}

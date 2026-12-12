@@ -1,0 +1,62 @@
+{
+  "name": "crypto-ledger-api",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "nest build",
+    "test": "npm run build && node --test test/notifications/*.test.js",
+    "start": "node dist/main.js",
+    "start:dev": "nest start --watch",
+    "lint": "oxlint src",
+    "lint:fix": "oxlint --fix src",
+    "format": "oxfmt src",
+    "format:check": "oxfmt --check src",
+    "architecture:check": "depcruise --config dependency-cruiser.config.cjs ../frontend/src src"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.2.12",
+    "@nestjs/core": "^11.2.12",
+    "@nestjs/cqrs": "^11.0.3",
+    "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/schedule": "^5.0.1",
+    "@nestjs/throttler": "^6.8.0",
+    "@nestjs/typeorm": "^11.0.3",
+    "bcryptjs": "^2.4.3",
+    "class-transformer": "^0.5.1",
+    "class-validator": "^0.14.1",
+    "dotenv": "^18.0.10",
+    "fast-xml-parser": "^5.12.1",
+    "helmet": "^9.0.0",
+    "nodemailer": "^10.6.6",
+    "pg": "^8.13.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "typeorm": "^0.3.31"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^11.0.24",
+    "@nestjs/schematics": "^11.1.0",
+    "@nestjs/testing": "^11.2.12",
+    "@types/bcryptjs": "^2.4.6",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.2",
+    "@types/nodemailer": "^8.0.2",
+    "dependency-cruiser": "^17.4.3",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "typescript": "^5.7.2"
+  },
+  "overrides": {
+    "@nestjs/cli": {
+      "glob": "^15.0.3"
+    },
+    "typeorm": {
+      "glob": "^15.0.3",
+      "minimatch": "^11.0.12"
+    },
+    "minimatch": "^11.0.12",
+    "multer": "^2.5.0",
+    "body-parser": "^2.4.0",
+    "qs": "^6.17.2"
+  }
+}
