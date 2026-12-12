@@ -45,8 +45,20 @@ function validateProductionEnvironment() {
     )
       throw new Error('DATABASE_URL must contain a non-default password');
     const localHosts = new Set(['localhost', '127.0.0.1', '::1', '[::1]', 'postgres']);
-    if (!localHosts.has(databaseUrl.hostname) && process.env.DATABASE_SSL !== 'true')
+    const serv00PlaintextOptIn =
+      databaseUrl.hostname === 'pgsql16.serv00.com' &&
+      process.env.DATABASE_SSL === 'false' &&
+      process.env.SERV00_PGSQL_TLS_UNSUPPORTED_ACK === 'true';
+    if (
+      !localHosts.has(databaseUrl.hostname) &&
+      process.env.DATABASE_SSL !== 'true' &&
+      !serv00PlaintextOptIn
+    )
       throw new Error('DATABASE_SSL=true is required for a remote PostgreSQL server');
+    if (serv00PlaintextOptIn)
+      console.warn(
+        'WARNING: Serv00 PostgreSQL has no TLS; database traffic is unencrypted on the provider network.',
+      );
   } catch {
     throw new Error('DATABASE_URL must be a valid PostgreSQL connection URL');
   }

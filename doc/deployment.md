@@ -29,7 +29,8 @@ deploy script checks these values without printing them:
 ```dotenv
 NODE_ENV=production
 DATABASE_URL=postgresql://...
-DATABASE_SSL=true
+DATABASE_SSL=false
+SERV00_PGSQL_TLS_UNSUPPORTED_ACK=true
 AUTH_EMAIL=...
 AUTH_PASSWORD=...
 AUTH_SECRET=...
@@ -52,8 +53,14 @@ devil www options crypto.prostiner.serv00.net sslonly on
 
 Passenger loads the backend environment before Nest starts. The entrypoint
 removes the backup-encryption key from the application process after loading the
-environment. PostgreSQL CLI connections used for checks, migrations, and dumps
-require TLS.
+environment. Serv00's `pgsql16.serv00.com` PostgreSQL endpoint does not support
+TLS. This deployment therefore requires the explicit
+`SERV00_PGSQL_TLS_UNSUPPORTED_ACK=true` opt-in and disables SSL only for that
+exact host. PostgreSQL traffic between the Passenger app and the provider's
+database network is unencrypted; this is a temporary provider limitation, not
+the preferred production security posture. The SSH channel protects the local
+dump transfer and remote commands, but does not encrypt that internal
+app-to-database connection.
 
 ## Deployment
 
@@ -68,7 +75,8 @@ The script:
 
 1. Builds both apps locally using locked dependencies.
 2. Checks the remote domain directory, production environment, Node version,
-   TLS database connectivity, and existing base tables.
+   database connectivity to the explicitly opted-in Serv00 PostgreSQL host,
+   and existing base tables.
 3. Syncs only build output, backend runtime files, and SQL migrations. It never
    copies `.env*`, `node_modules`, or local database files.
 4. Creates a mode-`0600`, AES-encrypted PostgreSQL custom-format backup before

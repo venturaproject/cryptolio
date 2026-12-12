@@ -73,7 +73,10 @@ HTTP_REDIRECT="$(
     --write-out '%{redirect_url}' "http://$DOMAIN/"
 )"
 test "$HTTP_REDIRECT" = "https://$DOMAIN/"
-export PGSSLMODE=require
+test "$DATABASE_SSL" = false
+test "$SERV00_PGSQL_TLS_UNSUPPORTED_ACK" = true
+test "$(node -p 'new URL(process.env.DATABASE_URL).hostname')" = pgsql16.serv00.com
+export PGSSLMODE=disable
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc \
   "SELECT 1 FROM information_schema.tables WHERE table_schema='public' AND table_name='app_users'" |
   grep -q 1
@@ -108,7 +111,9 @@ set -a
 set +a
 
 umask 077
-export PGSSLMODE=require
+test "${DATABASE_SSL:-}" = false
+test "${SERV00_PGSQL_TLS_UNSUPPORTED_ACK:-}" = true
+export PGSSLMODE=disable
 BACKUP_DIR="$DOMAIN_HOME/backups/cryptolio"
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"

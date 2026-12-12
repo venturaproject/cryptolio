@@ -72,6 +72,9 @@ Serv00 target is a shared host and uses the provider-managed Nginx and Passenger
 supervisor instead; its applicable setup, limitations, and deployment gates are
 documented in [`deployment.md`](deployment.md). Do not interpret the shared-host
 configuration as equivalent to systemd hardening or a private host firewall.
+Serv00's PostgreSQL endpoint does not support TLS; a narrowly scoped, explicit
+opt-in is documented for that host only. Database traffic on the provider
+network remains unencrypted until a TLS-capable database endpoint is available.
 
 ### Example `systemd` service
 
