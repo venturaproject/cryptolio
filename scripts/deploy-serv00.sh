@@ -60,7 +60,8 @@ AUTH_SECRET_VALUE="${AUTH_SECRET:-}"
 BACKUP_KEY_VALUE="${BACKUP_ENCRYPTION_KEY:-}"
 test "${NODE_ENV:-}" = production
 test -n "${DATABASE_URL:-}"
-test "${DATABASE_SSL:-}" = true
+test "${DATABASE_SSL:-}" = false
+test "${SERV00_PGSQL_TLS_UNSUPPORTED_ACK:-}" = true
 test -n "${AUTH_EMAIL:-}"
 test -n "${AUTH_PASSWORD:-}"
 test "${COOKIE_SECURE:-}" = true
@@ -73,8 +74,6 @@ HTTP_REDIRECT="$(
     --write-out '%{redirect_url}' "http://$DOMAIN/"
 )"
 test "$HTTP_REDIRECT" = "https://$DOMAIN/"
-test "$DATABASE_SSL" = false
-test "$SERV00_PGSQL_TLS_UNSUPPORTED_ACK" = true
 test "$(node -p 'new URL(process.env.DATABASE_URL).hostname')" = pgsql16.serv00.com
 export PGSSLMODE=disable
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -Atqc \
