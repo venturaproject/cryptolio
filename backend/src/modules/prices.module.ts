@@ -6,15 +6,20 @@ import {
   Module,
   Post,
   Query,
+  Req,
   ServiceUnavailableException,
+  UnauthorizedException,
   UseGuards,
+  Inject,
 } from '@nestjs/common';
 import { CommandBus, CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
+import type { Request } from 'express';
 import { In, MoreThanOrEqual, Repository } from 'typeorm';
 import { Throttle } from '@nestjs/throttler';
 import { ArrayMaxSize, IsArray, IsOptional, IsString, Matches } from 'class-validator';
-import { AuthModule, SessionGuard } from './auth.module';
+import { AuthModule, readSession, SessionGuard } from './auth.module';
+import { AppUser } from './user.entity';
 import { MarketCatalogCache } from './market-catalog-cache.entity';
 import { AssetQuote } from './asset-quote.entity';
 import { AssetQuoteHistory } from './asset-quote-history.entity';
@@ -42,6 +47,7 @@ import { GetEurUsdExchangeRateQuery } from './prices/application/queries/get-eur
 import { GetEurUsdExchangeRate } from './prices/application/use-cases/get-eur-usd-exchange-rate';
 import { GetEurUsdExchangeRateHandler } from './prices/infrastructure/cqrs/get-eur-usd-exchange-rate.handler';
 import { FrankfurterExchangeRateProvider } from './prices/infrastructure/providers/frankfurter-exchange-rate.provider';
+import type { ExchangeRateProvider } from './prices/application/ports/exchange-rate.provider';
 
 const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'DOGE', 'SOL', 'ADA'];
 
@@ -62,6 +68,8 @@ class PricesController {
     private readonly historicalQuotes: CoinGeckoMarketDataProvider,
     @InjectRepository(AssetQuoteHistory)
     private readonly quoteHistory: Repository<AssetQuoteHistory>,
+    @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
+    @Inject(EXCHANGE_RATE_PROVIDER) private readonly exchangeRates: ExchangeRateProvider,
   ) {}
 
   @Get('catalog')
@@ -140,15 +148,37 @@ class PricesController {
   @Get('quote')
   @UseGuards(SessionGuard)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  async quote(@Query('symbol') symbol = '', @Query('date') date = '') {
+  async quote(@Req() request: Request, @Query('symbol') symbol = '', @Query('date') date = '') {
     if (!/^[A-Za-z0-9]{2,12}$/.test(symbol) || !/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       throw new BadRequestException('PRICE_QUOTE_INPUT_INVALID');
     }
+    const session = readSession(request);
+    if (!session) throw new UnauthorizedException();
+    const user = await this.users.findOne({
+      where: { id: session.id, active: true },
+      select: { id: true, currency: true },
+    });
+    if (!user) throw new UnauthorizedException();
+    let currency: 'EUR' | 'USD' = user.currency === 'USD' ? 'USD' : 'EUR';
+    let exchangeRate = 1;
+    if (currency === 'USD') {
+      try {
+        exchangeRate = (await this.exchangeRates.getEurUsdRate()).rate;
+      } catch {
+        throw new ServiceUnavailableException('CURRENCY_RATE_UNAVAILABLE');
+      }
+    }
     try {
+      const historicalQuote = await this.historicalQuotes.getEurQuoteAt(symbol, date);
       return {
         symbol: symbol.toUpperCase(),
         date,
-        ...(await this.historicalQuotes.getEurQuoteAt(symbol, date)),
+        ...historicalQuote,
+        priceEur: historicalQuote.price,
+        price: Number((historicalQuote.price * exchangeRate).toPrecision(14)),
+        sourceCurrency: 'EUR',
+        currency,
+        exchangeRate,
       };
     } catch {
       throw new ServiceUnavailableException('PRICE_QUOTE_UNAVAILABLE');
@@ -159,7 +189,7 @@ class PricesController {
 @Module({
   imports: [
     CqrsModule,
-    TypeOrmModule.forFeature([MarketCatalogCache, AssetQuote, AssetQuoteHistory]),
+    TypeOrmModule.forFeature([MarketCatalogCache, AssetQuote, AssetQuoteHistory, AppUser]),
     AuthModule,
   ],
   controllers: [PricesController],

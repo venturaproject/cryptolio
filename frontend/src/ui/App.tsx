@@ -435,6 +435,9 @@ function AppContent() {
         symbol: string;
         date: string;
         price: number;
+        priceEur: number;
+        currency: Currency;
+        exchangeRate: number;
         quotedAt: string;
         source: 'coingecko-spot' | 'coingecko-daily';
       };
@@ -448,7 +451,7 @@ function AppContent() {
       const params = new URLSearchParams({ symbol: form.symbol, date: todayUtc });
       const response = await fetch(`/api/prices/quote?${params}`);
       if (!response.ok) throw new Error('CURRENT_OPERATION_QUOTE_UNAVAILABLE');
-      return (await response.json()) as { price: number };
+      return (await response.json()) as { price: number; priceEur: number };
     },
   });
   const portfolioSummaryQuery = useQuery({
@@ -463,11 +466,11 @@ function AppContent() {
   });
   const displayedUnitPrice = editingOperation
     ? form.unitPriceEur
-    : operationQuoteQuery.data?.price == null
+    : operationQuoteQuery.data?.priceEur == null
       ? ''
-      : String(operationQuoteQuery.data.price);
+      : String(operationQuoteQuery.data.priceEur);
   const currentOperationPrice =
-    currentOperationQuoteQuery.data?.price ?? prices.prices[form.symbol] ?? null;
+    currentOperationQuoteQuery.data?.priceEur ?? prices.prices[form.symbol] ?? null;
   const formOperationEffect =
     operationTypes.find((type) => type.code === form.type)?.effect ??
     (form.type === 'BUY' ? 'BUY' : 'SELL');
