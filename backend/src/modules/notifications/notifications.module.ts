@@ -21,6 +21,8 @@ import { Operation } from '../operation.entity';
 import { OperationType } from '../operation-type.entity';
 import { AssetQuote } from '../asset-quote.entity';
 import { AppUser } from '../user.entity';
+import { CurrencyPresentationService } from '../currency/currency-presentation.service';
+import { CurrencyModule } from '../currency/currency.module';
 import { PricesModule } from '../prices.module';
 import {
   EXCHANGE_RATE_PROVIDER,
@@ -58,6 +60,7 @@ class NotificationsController {
     @InjectRepository(Notification) private readonly notifications: Repository<Notification>,
     @InjectRepository(PortfolioAlertPreference)
     private readonly preferences: Repository<PortfolioAlertPreference>,
+    private readonly currencyPresentation: CurrencyPresentationService,
   ) {}
 
   private owner(request: Request) {
@@ -74,7 +77,26 @@ class NotificationsController {
       order: { createdAt: 'DESC' },
       take: 50,
     });
-    return { notifications: items, unreadCount: items.filter((item) => !item.readAt).length };
+    const currency = await this.currencyPresentation.context(ownerId);
+    return {
+      notifications: items.map((item) => ({
+        ...item,
+        data: {
+          ...item.data,
+          ...(typeof item.data.gainEur === 'number'
+            ? {
+                displayGain: this.currencyPresentation.amount(item.data.gainEur, currency),
+                displayCurrency: currency.currency,
+              }
+            : {}),
+        },
+      })),
+      currency: currency.currency,
+      sourceCurrency: 'EUR',
+      exchangeRate: currency.rate,
+      exchangeRateDate: currency.rateDate,
+      unreadCount: items.filter((item) => !item.readAt).length,
+    };
   }
 
   @Get('portfolio-alert')
@@ -316,6 +338,7 @@ export class SendPortfolioGainEmailHandler implements IEventHandler<PortfolioGai
     CqrsModule,
     AuthModule,
     PricesModule,
+    CurrencyModule,
     TypeOrmModule.forFeature([
       Notification,
       PortfolioAlertPreference,

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Bell, CheckCircle, X, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useI18n } from '../../i18n/context';
+import { Currency } from '../../domain/currency';
 import { Button } from '../ui/button';
 import { Badge } from '../ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
@@ -11,7 +12,13 @@ type NotificationItem = {
   id: string;
   type: string;
   title: string;
-  data: { thresholdPercent: number; gainPercent: number; gainEur: number };
+  data: {
+    thresholdPercent: number;
+    gainPercent: number;
+    gainEur: number;
+    displayGain?: number;
+    displayCurrency?: Currency;
+  };
   readAt: string | null;
   createdAt: string;
 };
@@ -23,6 +30,7 @@ export function NotificationSlideout({
   onClose,
   onSettings,
   formatCurrency,
+  formatSelectedCurrency,
 }: {
   isOpen: boolean;
   unread: boolean;
@@ -30,6 +38,7 @@ export function NotificationSlideout({
   onClose: () => void;
   onSettings: () => void;
   formatCurrency: (amountEur: number) => string;
+  formatSelectedCurrency: (amount: number, currency?: Currency) => string;
 }) {
   const { t, language } = useI18n();
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -203,7 +212,13 @@ export function NotificationSlideout({
                           language === 'es' ? 'es-ES' : 'en-US',
                           { maximumFractionDigits: 2 },
                         ),
-                        amount: formatCurrency(item.data.gainEur),
+                        amount:
+                          item.data.displayGain != null && item.data.displayCurrency
+                            ? formatSelectedCurrency(
+                                item.data.displayGain,
+                                item.data.displayCurrency,
+                              )
+                            : formatCurrency(item.data.gainEur),
                       })}
                     </p>
                   </CardContent>

@@ -72,6 +72,45 @@ class PricesController {
     @Inject(EXCHANGE_RATE_PROVIDER) private readonly exchangeRates: ExchangeRateProvider,
   ) {}
 
+  private async currencyContext(ownerId: string) {
+    const user = await this.users.findOne({
+      where: { id: ownerId, active: true },
+      select: { id: true, currency: true },
+    });
+    if (!user) throw new UnauthorizedException();
+    if (user.currency !== 'USD') return { currency: 'EUR' as const, rate: 1, date: null };
+    try {
+      const { rate, date } = await this.exchangeRates.getEurUsdRate();
+      return { currency: 'USD' as const, rate, date };
+    } catch {
+      throw new ServiceUnavailableException('CURRENCY_RATE_UNAVAILABLE');
+    }
+  }
+
+  private presentPriceSnapshot<T extends { prices: Record<string, number | string | null> }>(
+    snapshot: T,
+    context: Awaited<ReturnType<PricesController['currencyContext']>>,
+    extra: Record<string, unknown> = {},
+  ) {
+    const displayPrices = Object.fromEntries(
+      Object.entries(snapshot.prices).map(([symbol, price]) => [
+        symbol,
+        price === null ? null : Number((Number(price) * context.rate).toPrecision(14)),
+      ]),
+    );
+    return {
+      ...snapshot,
+      ...extra,
+      currency: context.currency,
+      sourceCurrency: 'EUR',
+      exchangeRate: context.rate,
+      exchangeRateDate: context.date,
+      eurPrices: snapshot.prices,
+      prices: displayPrices,
+      displayPrices,
+    };
+  }
+
   @Get('catalog')
   @UseGuards(SessionGuard)
   catalog() {
@@ -127,21 +166,32 @@ class PricesController {
           })),
       ]),
     );
-    return { windowHours: 24, history };
+    return { windowHours: 24, currency: 'EUR', sourceCurrency: 'EUR', history };
   }
 
   @Post('refresh')
   @UseGuards(SessionGuard)
   @Throttle({ default: { limit: 3, ttl: 60_000 } })
-  async refresh(@Body() body: RefreshPricesDto) {
+  async refresh(@Req() request: Request, @Body() body: RefreshPricesDto) {
+    const session = readSession(request);
+    if (!session) throw new UnauthorizedException();
+    const currency = await this.currencyContext(session.id);
     const symbols = body.symbols?.length ? body.symbols : DEFAULT_SYMBOLS;
     try {
       const refreshed = await this.commands.execute(new RefreshAssetQuotesCommand(symbols));
       const snapshot = await this.queries.execute(new GetAssetQuotesQuery(symbols));
-      return { ...snapshot, refreshed };
+      return this.presentPriceSnapshot(
+        snapshot as { prices: Record<string, number | string | null> },
+        currency,
+        { refreshed },
+      );
     } catch {
       const snapshot = await this.queries.execute(new GetAssetQuotesQuery(symbols));
-      return { ...snapshot, refreshed: false, unavailable: true };
+      return this.presentPriceSnapshot(
+        snapshot as { prices: Record<string, number | string | null> },
+        currency,
+        { refreshed: false, unavailable: true },
+      );
     }
   }
 
@@ -154,20 +204,7 @@ class PricesController {
     }
     const session = readSession(request);
     if (!session) throw new UnauthorizedException();
-    const user = await this.users.findOne({
-      where: { id: session.id, active: true },
-      select: { id: true, currency: true },
-    });
-    if (!user) throw new UnauthorizedException();
-    let currency: 'EUR' | 'USD' = user.currency === 'USD' ? 'USD' : 'EUR';
-    let exchangeRate = 1;
-    if (currency === 'USD') {
-      try {
-        exchangeRate = (await this.exchangeRates.getEurUsdRate()).rate;
-      } catch {
-        throw new ServiceUnavailableException('CURRENCY_RATE_UNAVAILABLE');
-      }
-    }
+    const currency = await this.currencyContext(session.id);
     try {
       const historicalQuote = await this.historicalQuotes.getEurQuoteAt(symbol, date);
       return {
@@ -175,10 +212,11 @@ class PricesController {
         date,
         ...historicalQuote,
         priceEur: historicalQuote.price,
-        price: Number((historicalQuote.price * exchangeRate).toPrecision(14)),
+        price: Number((historicalQuote.price * currency.rate).toPrecision(14)),
         sourceCurrency: 'EUR',
-        currency,
-        exchangeRate,
+        currency: currency.currency,
+        exchangeRate: currency.rate,
+        exchangeRateDate: currency.date,
       };
     } catch {
       throw new ServiceUnavailableException('PRICE_QUOTE_UNAVAILABLE');

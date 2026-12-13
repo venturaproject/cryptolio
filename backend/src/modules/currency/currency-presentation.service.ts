@@ -10,6 +10,7 @@ import {
 type CurrencyContext = {
   currency: 'EUR' | 'USD';
   rate: number;
+  rateDate: string | null;
 };
 
 type PortfolioPresentationInput = {
@@ -55,10 +56,10 @@ export class CurrencyPresentationService {
       select: { id: true, currency: true },
     });
     if (!user) throw new ServiceUnavailableException('CURRENCY_PREFERENCE_UNAVAILABLE');
-    if (user.currency !== 'USD') return { currency: 'EUR', rate: 1 };
+    if (user.currency !== 'USD') return { currency: 'EUR', rate: 1, rateDate: null };
     try {
-      const { rate } = await this.exchangeRates.getEurUsdRate();
-      return { currency: 'USD', rate };
+      const { rate, date } = await this.exchangeRates.getEurUsdRate();
+      return { currency: 'USD', rate, rateDate: date };
     } catch {
       throw new ServiceUnavailableException('CURRENCY_RATE_UNAVAILABLE');
     }
@@ -109,6 +110,7 @@ export class CurrencyPresentationService {
       currency: context.currency,
       sourceCurrency: 'EUR',
       exchangeRate: context.rate,
+      exchangeRateDate: context.rateDate,
       eur: summary,
     };
   }
@@ -124,6 +126,8 @@ export class CurrencyPresentationService {
       ...operation,
       currency: context.currency,
       sourceCurrency: 'EUR',
+      exchangeRate: context.rate,
+      exchangeRateDate: context.rateDate,
       unitPrice,
       fee,
       total,
@@ -148,9 +152,14 @@ export class CurrencyPresentationService {
       currency: context.currency,
       sourceCurrency: 'EUR',
       exchangeRate: context.rate,
+      exchangeRateDate: context.rateDate,
       eurPrices: snapshot.prices,
       prices: displayPrices,
       displayPrices,
     };
+  }
+
+  amount(amountEur: number, context: CurrencyContext) {
+    return convertAmount(amountEur, context.rate);
   }
 }

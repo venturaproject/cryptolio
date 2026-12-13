@@ -117,28 +117,38 @@ export class ExternalApiController {
   }
 
   @Post('operations')
-  createOperation(@Req() request: Request, @Body() body: CreateOperationDto) {
+  async createOperation(@Req() request: Request, @Body() body: CreateOperationDto) {
     const principal = apiClientPrincipal(request);
     requireScope(principal, 'operations:write');
-    return this.dispatch(
+    const currency = await this.currencyPresentation.context(principal.ownerId);
+    const operation = await this.dispatch(
       this.commands.execute(
         new CreateOperationCommand({ id: principal.ownerId, isAdmin: false }, body),
       ),
     );
+    return this.currencyPresentation.operation(
+      operation as Parameters<CurrencyPresentationService['operation']>[0],
+      currency,
+    );
   }
 
   @Patch('operations/:id')
-  updateOperation(
+  async updateOperation(
     @Req() request: Request,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: UpdateOperationDto,
   ) {
     const principal = apiClientPrincipal(request);
     requireScope(principal, 'operations:write');
-    return this.dispatch(
+    const currency = await this.currencyPresentation.context(principal.ownerId);
+    const operation = await this.dispatch(
       this.commands.execute(
         new UpdateOperationCommand({ id: principal.ownerId, isAdmin: false }, id, body),
       ),
+    );
+    return this.currencyPresentation.operation(
+      operation as Parameters<CurrencyPresentationService['operation']>[0],
+      currency,
     );
   }
 

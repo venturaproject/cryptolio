@@ -115,21 +115,33 @@ export class OperationsController {
 
   @Post()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
-  create(@Req() request: Request, @Body() body: CreateOperationDto) {
-    return this.dispatch(
-      this.commands.execute(new CreateOperationCommand(this.actor(request), body)),
+  async create(@Req() request: Request, @Body() body: CreateOperationDto) {
+    const actor = this.actor(request);
+    const currency = await this.currencyPresentation.context(actor.id);
+    const operation = await this.dispatch(
+      this.commands.execute(new CreateOperationCommand(actor, body)),
+    );
+    return this.currencyPresentation.operation(
+      operation as Parameters<CurrencyPresentationService['operation']>[0],
+      currency,
     );
   }
 
   @Patch(':id')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  update(
+  async update(
     @Req() request: Request,
     @Param('id', new ParseUUIDPipe()) id: string,
     @Body() body: UpdateOperationDto,
   ) {
-    return this.dispatch(
-      this.commands.execute(new UpdateOperationCommand(this.actor(request), id, body)),
+    const actor = this.actor(request);
+    const currency = await this.currencyPresentation.context(actor.id);
+    const operation = await this.dispatch(
+      this.commands.execute(new UpdateOperationCommand(actor, id, body)),
+    );
+    return this.currencyPresentation.operation(
+      operation as Parameters<CurrencyPresentationService['operation']>[0],
+      currency,
     );
   }
 

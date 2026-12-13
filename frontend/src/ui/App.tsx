@@ -135,12 +135,19 @@ type OperationType = {
 };
 type Prices = {
   prices: Record<string, number | null>;
+  eurPrices?: Record<string, number | null>;
+  displayPrices?: Record<string, number | null>;
+  currency?: Currency;
+  sourceCurrency?: 'EUR';
+  exchangeRate?: number;
   updatedAt: string | null;
   unavailable?: boolean;
 };
 type PortfolioSummary = {
   currency?: Currency;
   sourceCurrency?: string;
+  exchangeRate?: number;
+  exchangeRateDate?: string | null;
   holdings: Array<{
     symbol: string;
     quantity: number;
@@ -274,6 +281,7 @@ function AppContent() {
   const location = useLocation();
   const navigate = useNavigate();
   const [displayCurrency, setDisplayCurrency] = useState<Currency>(initialCurrency);
+  const [portfolioEurUsdRate, setPortfolioEurUsdRate] = useState<number | null>(null);
   const [cachedEurUsdRate] = useState<{ rate: number; date: string } | null>(
     initialCachedEurUsdRate,
   );
@@ -296,7 +304,8 @@ function AppContent() {
   });
   const eurUsdRateData = exchangeRateQuery.data ?? cachedEurUsdRate;
   const eurUsdRate = eurUsdRateData?.rate ?? null;
-  const currencyMultiplier = displayCurrency === Currency.USD ? (eurUsdRate ?? Number.NaN) : 1;
+  const currencyMultiplier =
+    displayCurrency === Currency.USD ? (portfolioEurUsdRate ?? eurUsdRate ?? Number.NaN) : 1;
   const formatCurrency = useCallback(
     (amountEur: number) => {
       if (!Number.isFinite(amountEur) || !Number.isFinite(currencyMultiplier)) return '—';
@@ -308,11 +317,11 @@ function AppContent() {
     [currencyMultiplier, displayCurrency, language],
   );
   const formatSelectedCurrency = useCallback(
-    (amount: number) =>
+    (amount: number, currency = displayCurrency) =>
       Number.isFinite(amount)
         ? new Intl.NumberFormat(language === 'es' ? 'es-ES' : 'en-US', {
             style: 'currency',
-            currency: displayCurrency,
+            currency,
           }).format(amount)
         : '—',
     [displayCurrency, language],
@@ -464,6 +473,26 @@ function AppContent() {
       return (await response.json()) as PortfolioSummary;
     },
   });
+  useEffect(() => {
+    const summary = portfolioSummaryQuery.data;
+    if (
+      summary?.currency === Currency.USD &&
+      typeof summary.exchangeRate === 'number' &&
+      Number.isFinite(summary.exchangeRate) &&
+      summary.exchangeRate > 0
+    ) {
+      setPortfolioEurUsdRate(summary.exchangeRate);
+      queryClient.setQueryData(
+        ['prices', 'eur-usd-exchange-rate'],
+        (previous: { base: 'EUR'; quote: 'USD'; rate: number; date: string } | undefined) => ({
+          base: 'EUR',
+          quote: 'USD',
+          rate: summary.exchangeRate!,
+          date: summary.exchangeRateDate ?? previous?.date ?? '',
+        }),
+      );
+    }
+  }, [portfolioSummaryQuery.data, queryClient]);
   const displayedUnitPrice = editingOperation
     ? form.unitPriceEur
     : operationQuoteQuery.data?.priceEur == null
@@ -497,7 +526,17 @@ function AppContent() {
             })
           : await fetch(`/api/prices?symbols=${symbols.join(',')}`);
         if (!response.ok) throw Error();
-        setPrices(await response.json());
+        const priceSnapshot = (await response.json()) as Prices;
+        setPrices(
+          refreshQuotes && priceSnapshot.eurPrices
+            ? {
+                ...priceSnapshot,
+                prices: priceSnapshot.eurPrices,
+                currency: Currency.EUR,
+                sourceCurrency: 'EUR',
+              }
+            : priceSnapshot,
+        );
         const historySymbols = trackedSymbols.slice(0, 6);
         if (historySymbols.length) {
           const historyParams = new URLSearchParams({ symbols: historySymbols.join(',') });
@@ -682,6 +721,11 @@ function AppContent() {
     setEditingOperation(null);
   }, [formatCurrencyInput, location.pathname, navigate, operations]);
   const portfolio = portfolioSummaryQuery.data;
+  const formatPortfolioCurrency = useCallback(
+    (amount: number) =>
+      portfolio?.currency === displayCurrency ? formatSelectedCurrency(amount) : '—',
+    [displayCurrency, formatSelectedCurrency, portfolio?.currency],
+  );
   const holdings = portfolio?.holdings ?? [];
   const holdingsBySymbol = new Map(holdings.map((holding) => [holding.symbol, holding]));
   const operationsByMonth =
@@ -892,6 +936,12 @@ function AppContent() {
       if (!response.ok) throw new Error('CURRENCY_PREFERENCE_SAVE_FAILED');
       setDisplayCurrency(currency);
       setUser((current) => (current ? { ...current, currency } : current));
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ['portfolio', 'summary'] }),
+        queryClient.invalidateQueries({ queryKey: ['prices', 'eur-usd-exchange-rate'] }),
+        queryClient.invalidateQueries({ queryKey: ['prices', 'operation-quote'] }),
+        queryClient.invalidateQueries({ queryKey: ['prices', 'current-operation-quote'] }),
+      ]);
     } catch {
       toast.error(t('settings.currencySaveError'));
     }
@@ -1636,7 +1686,7 @@ function AppContent() {
                     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                       <StatCard
                         title={t('dashboard.portfolioValue')}
-                        value={formatSelectedCurrency(value)}
+                        value={formatPortfolioCurrency(value)}
                         description={t('dashboard.estimatedValue')}
                         icon={WalletCards}
                         tooltip={t('dashboard.estimatedValue')}
@@ -1644,7 +1694,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.totalCost')}
-                        value={formatSelectedCurrency(invested)}
+                        value={formatPortfolioCurrency(invested)}
                         description={t('dashboard.netCapital')}
                         icon={CircleDollarSign}
                         tooltip={t('dashboard.netCapital')}
@@ -1652,7 +1702,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.performance')}
-                        value={`${portfolioChange >= 0 ? '+' : ''}${formatSelectedCurrency(portfolioChange)}`}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${formatPortfolioCurrency(portfolioChange)}`}
                         description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
                         icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
                         tooltip={t('dashboard.performanceHelp')}
@@ -1710,7 +1760,7 @@ function AppContent() {
                                       <span className="shrink-0 text-right tabular-nums">
                                         <span className="font-medium">
                                           {holding.compositionAmount
-                                            ? formatSelectedCurrency(holding.compositionAmount)
+                                            ? formatPortfolioCurrency(holding.compositionAmount)
                                             : '—'}
                                         </span>
                                         <span className="ml-2 text-xs text-muted-foreground">
@@ -1858,7 +1908,7 @@ function AppContent() {
                         buyLabel={t('dashboard.buy')}
                         sellLabel={t('dashboard.sell')}
                         emptyLabel={t('dashboard.operationVolumeEmpty')}
-                        formatValue={formatSelectedCurrency}
+                        formatValue={formatPortfolioCurrency}
                       />
                       <FeaturedNewsCard
                         title={t('dashboard.featuredNews')}
@@ -1901,7 +1951,7 @@ function AppContent() {
                     <section className="grid gap-4 sm:grid-cols-3">
                       <StatCard
                         title={t('dashboard.portfolioValue')}
-                        value={formatSelectedCurrency(value)}
+                        value={formatPortfolioCurrency(value)}
                         description={t('dashboard.estimatedValue')}
                         icon={WalletCards}
                         tooltip={t('dashboard.estimatedValue')}
@@ -1909,7 +1959,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.performance')}
-                        value={`${portfolioChange >= 0 ? '+' : ''}${formatSelectedCurrency(portfolioChange)}`}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${formatPortfolioCurrency(portfolioChange)}`}
                         description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
                         icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
                         tooltip={t('dashboard.performanceHelp')}
@@ -2001,7 +2051,7 @@ function AppContent() {
                                               purchaseLabel={t('operation.averageCost')}
                                               currentLabel={t('operation.currentQuote')}
                                               changeLabel={t('dashboard.estimatedGain')}
-                                              formatValue={formatSelectedCurrency}
+                                              formatValue={formatPortfolioCurrency}
                                               locale={language === 'es' ? 'es-ES' : 'en-US'}
                                             />
                                             <p
@@ -2012,7 +2062,7 @@ function AppContent() {
                                               }`}
                                             >
                                               {estimatedGain > 0 ? '+' : ''}
-                                              {formatSelectedCurrency(estimatedGain)}
+                                              {formatPortfolioCurrency(estimatedGain)}
                                             </p>
                                           </div>
                                         ) : (
@@ -2021,7 +2071,7 @@ function AppContent() {
                                       </TableCell>
                                       <TableCell className="text-right font-semibold">
                                         {holding && quote != null
-                                          ? formatSelectedCurrency(holding.currentValue ?? 0)
+                                          ? formatPortfolioCurrency(holding.currentValue ?? 0)
                                           : '—'}
                                       </TableCell>
                                     </TableRow>
@@ -2088,7 +2138,7 @@ function AppContent() {
                                       <strong className="tabular-nums">
                                         {marketValue == null
                                           ? '—'
-                                          : formatSelectedCurrency(marketValue)}
+                                          : formatPortfolioCurrency(marketValue)}
                                       </strong>
                                       <p className="text-xs text-muted-foreground">
                                         {share.toLocaleString(
@@ -2130,7 +2180,7 @@ function AppContent() {
                                     }`}
                                   >
                                     {t('dashboard.estimatedGain')}:{' '}
-                                    {gain == null ? '—' : formatSelectedCurrency(gain)}
+                                    {gain == null ? '—' : formatPortfolioCurrency(gain)}
                                   </p>
                                 </div>
                               );
@@ -2405,14 +2455,14 @@ function AppContent() {
                                             purchaseLabel={t('operation.purchasePrice')}
                                             currentLabel={t('operation.currentQuote')}
                                             changeLabel={t('operation.priceChange')}
-                                            formatValue={formatSelectedCurrency}
+                                            formatValue={formatPortfolioCurrency}
                                             locale={language === 'es' ? 'es-ES' : 'en-US'}
                                           />
                                         )}
                                       </TableCell>
                                       <TableCell>
                                         <b>
-                                          {formatSelectedCurrency(
+                                          {formatPortfolioCurrency(
                                             portfolio?.operationTotals[op.id] ?? 0,
                                           )}
                                         </b>
@@ -2470,6 +2520,7 @@ function AppContent() {
         onClose={() => setNotificationsOpen(false)}
         onSettings={() => navTo('settings', 'profile')}
         formatCurrency={formatCurrency}
+        formatSelectedCurrency={formatSelectedCurrency}
       />
       <ConfirmActionDialog
         open={deleteOperationTarget !== null}
