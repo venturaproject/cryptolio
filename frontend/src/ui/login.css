@@ -1821,6 +1821,152 @@
   background: #2a2d32;
   color: var(--ink);
 }
+.settings-content-heading h2 {
+  font-size: 18px;
+}
+.settings-content-heading p {
+  font-size: 13px;
+}
+.settings-profile-fields label {
+  color: var(--ink);
+  font-size: 12px;
+}
+.settings-profile-fields input {
+  min-height: 42px;
+  font-size: 14px;
+}
+.settings-note {
+  border-color: #e2e5e9;
+  background: #f3f4f6;
+  color: #59636f;
+  font-size: 12px;
+}
+.settings-note svg {
+  color: #59636f;
+}
+.settings-preference-row b,
+.settings-select-row b,
+.settings-assets-select > div > b {
+  font-size: 13px;
+}
+.settings-preference-row small,
+.settings-select-row small {
+  font-size: 12px;
+}
+.settings-switch.checked {
+  background: #111827;
+}
+.settings-switch:focus-visible {
+  outline: 2px solid #111827;
+  outline-offset: 3px;
+}
+.settings-select-row {
+  padding-block: 17px;
+}
+.settings-select-row select {
+  height: 40px;
+  font-size: 13px;
+}
+.settings-account-status,
+.settings-provider,
+.settings-role-banner {
+  background: #f3f4f6;
+}
+.settings-account-status > span,
+.provider-mark {
+  background: #e5e7eb;
+  color: #374151;
+}
+.settings-account-status b,
+.settings-provider b,
+.settings-role-banner b {
+  font-size: 13px;
+}
+.settings-account-status small,
+.settings-provider small,
+.settings-role-banner small {
+  font-size: 11px;
+}
+.settings-account-status > strong,
+.provider-badge {
+  background: #e5e7eb;
+  color: #374151;
+  font-size: 11px;
+}
+.settings-account-detail {
+  font-size: 12px;
+}
+.settings-assets-select > div > p,
+.settings-permissions > p {
+  font-size: 12px;
+}
+.settings-assets-select > label > span,
+.settings-permission-row {
+  font-size: 12px;
+}
+.settings-assets-select > label small {
+  font-size: 11px;
+}
+.settings-assets-select input,
+.permission-check input {
+  accent-color: #111827;
+}
+.settings-role-banner {
+  color: #374151;
+}
+.settings-permission-row {
+  color: #4b5563;
+}
+.settings-permission-row svg {
+  color: #111827;
+}
+.settings-content .bg-primary,
+.settings-content label.bg-primary {
+  background-color: #111827;
+  color: white;
+}
+.settings-mfa-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 2px;
+}
+.settings-mfa-actions > button {
+  min-width: 130px;
+}
+.settings-mfa-actions > button.bg-primary {
+  background: #111827;
+}
+.admin-frame[data-theme='dark'] .settings-note,
+.admin-frame[data-theme='dark'] .settings-account-status,
+.admin-frame[data-theme='dark'] .settings-provider,
+.admin-frame[data-theme='dark'] .settings-role-banner {
+  border-color: #343a43;
+  background: #252a31;
+  color: #d1d5db;
+}
+.admin-frame[data-theme='dark'] .settings-account-status > span,
+.admin-frame[data-theme='dark'] .provider-mark,
+.admin-frame[data-theme='dark'] .settings-account-status > strong,
+.admin-frame[data-theme='dark'] .provider-badge {
+  background: #343a43;
+  color: #e5e7eb;
+}
+.admin-frame[data-theme='dark'] .settings-permission-row,
+.admin-frame[data-theme='dark'] .settings-role-banner {
+  color: #d1d5db;
+}
+.admin-frame[data-theme='dark'] .settings-switch.checked {
+  background: #e5e7eb;
+}
+.admin-frame[data-theme='dark'] .settings-switch.checked i {
+  background: #111827;
+}
+.admin-frame[data-theme='dark'] .settings-content .bg-primary,
+.admin-frame[data-theme='dark'] .settings-content label.bg-primary {
+  background-color: #e5e7eb;
+  color: #111827;
+}
 .admin-management {
   width: 100%;
   max-width: 1220px;
