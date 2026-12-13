@@ -544,15 +544,17 @@ export default function SettingsPage({
                   <b>{t('settings.currency')}</b>
                   <small>{t('settings.currencyDescription')}</small>
                 </span>
-                <select
-                  value={currency}
-                  onChange={(event) => setCurrency(event.target.value as Currency)}
-                >
-                  <option value={Currency.EUR}>EUR (€)</option>
-                  <option value={Currency.USD} disabled={!eurUsdRate}>
-                    USD ($)
-                  </option>
-                </select>
+                <Select value={currency} onValueChange={(value) => setCurrency(value as Currency)}>
+                  <SelectTrigger className="w-[140px]">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={Currency.EUR}>EUR (€)</SelectItem>
+                    <SelectItem value={Currency.USD} disabled={!eurUsdRate}>
+                      USD ($)
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
                 <SlidersHorizontal size={15} />
               </label>
               {currency === Currency.USD && (
