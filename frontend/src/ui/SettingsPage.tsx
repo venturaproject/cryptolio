@@ -27,6 +27,7 @@ import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
 import { Button } from '../components/ui/button';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
+import { Currency } from '../domain/currency';
 
 type SettingsSection =
   | 'profile'
@@ -51,6 +52,10 @@ type SettingsPageProps = {
   signOut: () => void;
   accentColor: string;
   setAccentColor: (color: string) => void;
+  currency: Currency;
+  setCurrency: (currency: Currency) => void;
+  eurUsdRate: number | null;
+  eurUsdRateDate: string | null;
   initialSection?: SettingsSection;
 };
 
@@ -73,6 +78,10 @@ export default function SettingsPage({
   initialSection = 'profile',
   accentColor,
   setAccentColor,
+  currency,
+  setCurrency,
+  eurUsdRate,
+  eurUsdRateDate,
 }: SettingsPageProps) {
   const { t, language } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
@@ -535,11 +544,27 @@ export default function SettingsPage({
                   <b>{t('settings.currency')}</b>
                   <small>{t('settings.currencyDescription')}</small>
                 </span>
-                <select disabled value="EUR">
-                  <option value="EUR">EUR (€)</option>
+                <select
+                  value={currency}
+                  onChange={(event) => setCurrency(event.target.value as Currency)}
+                >
+                  <option value={Currency.EUR}>EUR (€)</option>
+                  <option value={Currency.USD} disabled={!eurUsdRate}>
+                    USD ($)
+                  </option>
                 </select>
                 <SlidersHorizontal size={15} />
               </label>
+              {currency === Currency.USD && (
+                <p className="settings-currency-rate">
+                  {eurUsdRate && eurUsdRateDate
+                    ? t('settings.currencyRateNote', {
+                        rate: eurUsdRate.toFixed(4),
+                        date: eurUsdRateDate,
+                      })
+                    : t('settings.currencyRateUnavailable')}
+                </p>
+              )}
               <label className="settings-select-row">
                 <span>
                   <b>{t('settings.dateFormat')}</b>
@@ -660,7 +685,9 @@ export default function SettingsPage({
                   <b>{t('settings.quoteProviderName')}</b>
                   <small>{t('settings.quoteProviderDescription')}</small>
                 </span>
-                <span className="provider-badge">{t('settings.quoteCurrency')}: EUR</span>
+                <span className="provider-badge">
+                  {t('settings.quoteCurrency')}: {currency}
+                </span>
               </div>
               <div className="settings-assets-select">
                 <div>

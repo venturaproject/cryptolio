@@ -37,6 +37,7 @@ import './login.css';
 // oxlint-disable-next-line import/no-unassigned-import
 import './action-colors.css';
 import { useI18n } from '../i18n/context';
+import { Currency } from '../domain/currency';
 import SettingsPage from './SettingsPage';
 import AdminManagement from './AdminManagement';
 import {
@@ -138,6 +139,8 @@ type Prices = {
   unavailable?: boolean;
 };
 type PortfolioSummary = {
+  currency?: Currency;
+  sourceCurrency?: string;
   holdings: Array<{
     symbol: string;
     quantity: number;
@@ -169,8 +172,8 @@ type UserInfo = {
   roles: string[];
   avatar?: string | null;
   mfaEnabled?: boolean;
+  currency?: Currency;
 };
-const currency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 const defaults = ['BTC', 'ETH', 'DOGE', 'SOL'];
 const portfolioCompositionColors = [
@@ -198,6 +201,34 @@ function routeFromPath(pathname: string) {
   if (pathname === '/admin/permissions') return { nav: 'permissions' };
   if (pathname.startsWith('/admin')) return { nav: 'users' };
   return { nav: 'overview' };
+}
+
+function initialCurrency(): Currency {
+  return localStorage.getItem('cryptolio-currency') === Currency.USD ? Currency.USD : Currency.EUR;
+}
+
+function initialCachedEurUsdRate(): { rate: number; date: string } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem('cryptolio-eur-usd-rate') ?? 'null') as {
+      rate?: number;
+      date?: string;
+      savedAt?: number;
+    } | null;
+    if (
+      typeof saved?.rate === 'number' &&
+      Number.isFinite(saved.rate) &&
+      saved.rate > 0 &&
+      typeof saved.date === 'string' &&
+      /^\d{4}-\d{2}-\d{2}$/.test(saved.date) &&
+      typeof saved.savedAt === 'number' &&
+      Date.now() - saved.savedAt < 7 * 24 * 60 * 60 * 1000
+    ) {
+      return { rate: saved.rate, date: saved.date };
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function HeaderSidebarToggle({ label }: { label: string }) {
@@ -242,6 +273,77 @@ function AppContent() {
   const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
+  const [displayCurrency, setDisplayCurrency] = useState<Currency>(initialCurrency);
+  const [cachedEurUsdRate] = useState<{ rate: number; date: string } | null>(
+    initialCachedEurUsdRate,
+  );
+  const exchangeRateQuery = useQuery({
+    queryKey: ['prices', 'eur-usd-exchange-rate'],
+    staleTime: 12 * 60 * 60 * 1000,
+    queryFn: async () => {
+      const response = await fetch('/api/prices/exchange-rate');
+      if (!response.ok) throw new Error('EXCHANGE_RATE_UNAVAILABLE');
+      const result = (await response.json()) as {
+        base: 'EUR';
+        quote: 'USD';
+        rate: number;
+        date: string;
+      };
+      if (!Number.isFinite(result.rate) || result.rate <= 0)
+        throw new Error('INVALID_EXCHANGE_RATE');
+      return result;
+    },
+  });
+  const eurUsdRateData = exchangeRateQuery.data ?? cachedEurUsdRate;
+  const eurUsdRate = eurUsdRateData?.rate ?? null;
+  const currencyMultiplier = displayCurrency === Currency.USD ? (eurUsdRate ?? Number.NaN) : 1;
+  const formatCurrency = useCallback(
+    (amountEur: number) => {
+      if (!Number.isFinite(amountEur) || !Number.isFinite(currencyMultiplier)) return '—';
+      return new Intl.NumberFormat(language === 'es' ? 'es-ES' : 'en-US', {
+        style: 'currency',
+        currency: displayCurrency,
+      }).format(amountEur * currencyMultiplier);
+    },
+    [currencyMultiplier, displayCurrency, language],
+  );
+  const formatSelectedCurrency = useCallback(
+    (amount: number) =>
+      Number.isFinite(amount)
+        ? new Intl.NumberFormat(language === 'es' ? 'es-ES' : 'en-US', {
+            style: 'currency',
+            currency: displayCurrency,
+          }).format(amount)
+        : '—',
+    [displayCurrency, language],
+  );
+  const formatCurrencyInput = useCallback(
+    (amountEur: string, maximumFractionDigits = 6) => {
+      const amount = Number(amountEur);
+      if (!Number.isFinite(amount) || !Number.isFinite(currencyMultiplier)) return '';
+      return String(Number((amount * currencyMultiplier).toFixed(maximumFractionDigits)));
+    },
+    [currencyMultiplier],
+  );
+  const currencyInputToEur = useCallback(
+    (amount: string) => {
+      if (!amount.trim()) return '0';
+      const value = Number(amount) / currencyMultiplier;
+      return Number.isFinite(value) ? String(Number(value.toFixed(6))) : '';
+    },
+    [currencyMultiplier],
+  );
+  useEffect(() => {
+    localStorage.setItem('cryptolio-currency', displayCurrency);
+  }, [displayCurrency]);
+  useEffect(() => {
+    const rate = exchangeRateQuery.data;
+    if (rate)
+      localStorage.setItem(
+        'cryptolio-eur-usd-rate',
+        JSON.stringify({ rate: rate.rate, date: rate.date, savedAt: Date.now() }),
+      );
+  }, [exchangeRateQuery.data]);
   const [operations, setOperations] = useState<Operation[]>([]);
   const [deleteOperationTarget, setDeleteOperationTarget] = useState<string | null>(null);
   const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false);
@@ -318,9 +420,9 @@ function AppContent() {
     date: new Date().toISOString().slice(0, 10),
     quantity: '',
     unitPriceEur: '',
-    feeEur: '0',
     notes: '',
   });
+  const [feeEurInput, setFeeEurInput] = useState('0');
   const operationQuoteQuery = useQuery({
     queryKey: ['prices', 'operation-quote', form.symbol, form.date],
     enabled: creatingOperation && !editingOperation && Boolean(form.symbol && form.date),
@@ -447,6 +549,7 @@ function AppContent() {
       .then(async (response) => {
         if (response.ok) {
           const payload = (await response.json()) as { user: UserInfo };
+          setDisplayCurrency(payload.user.currency ?? initialCurrency());
           setUser({
             ...payload.user,
             avatar: payload.user.avatar ?? localStorage.getItem(`crypto-avatar:${payload.user.id}`),
@@ -564,9 +667,9 @@ function AppContent() {
           date: operation.date,
           quantity: operation.quantity,
           unitPriceEur: operation.unitPriceEur,
-          feeEur: operation.feeEur,
           notes: operation.notes,
         });
+        setFeeEurInput(operation.feeEur);
       } else if (operations.length) {
         navigate('/operations', { replace: true });
       }
@@ -574,7 +677,7 @@ function AppContent() {
     }
     setCreatingOperation(false);
     setEditingOperation(null);
-  }, [location.pathname, navigate, operations]);
+  }, [formatCurrencyInput, location.pathname, navigate, operations]);
   const portfolio = portfolioSummaryQuery.data;
   const holdings = portfolio?.holdings ?? [];
   const holdingsBySymbol = new Map(holdings.map((holding) => [holding.symbol, holding]));
@@ -596,8 +699,17 @@ function AppContent() {
     coinCatalog.find((coin) => coin.symbol === symbol)?.imageUrl;
   async function save(e: React.FormEvent) {
     e.preventDefault();
+    if (displayCurrency === Currency.USD && !Number.isFinite(eurUsdRate)) {
+      setError(t('settings.currencyRateUnavailable'));
+      return;
+    }
     if (creatingOperation && !operationQuoteQuery.data) {
       setError(t('operation.quoteUnavailable'));
+      return;
+    }
+    const feeEur = feeEurInput.trim() ? feeEurInput : '0';
+    if (!Number.isFinite(Number(feeEur)) || Number(feeEur) < 0) {
+      setError(t('operation.saveError'));
       return;
     }
     const response = await fetch(
@@ -610,7 +722,7 @@ function AppContent() {
             ? {
                 type: form.type,
                 quantity: form.quantity,
-                feeEur: form.feeEur,
+                feeEur,
                 notes: form.notes,
               }
             : {
@@ -618,7 +730,7 @@ function AppContent() {
                 symbol: form.symbol,
                 date: form.date,
                 quantity: form.quantity,
-                feeEur: form.feeEur,
+                feeEur,
                 notes: form.notes,
               },
         ),
@@ -631,7 +743,8 @@ function AppContent() {
     setCreatingOperation(false);
     setEditingOperation(null);
     navigate('/operations');
-    setForm({ ...form, quantity: '', unitPriceEur: '', feeEur: '0', notes: '' });
+    setForm({ ...form, quantity: '', unitPriceEur: '', notes: '' });
+    setFeeEurInput('0');
     await load();
   }
   function editOperation(operation: Operation) {
@@ -645,9 +758,9 @@ function AppContent() {
       date: operation.date,
       quantity: operation.quantity,
       unitPriceEur: operation.unitPriceEur,
-      feeEur: operation.feeEur,
       notes: operation.notes,
     });
+    setFeeEurInput(operation.feeEur);
   }
   function createOperation() {
     setEditingOperation(null);
@@ -660,9 +773,9 @@ function AppContent() {
       date: new Date().toISOString().slice(0, 10),
       quantity: '',
       unitPriceEur: '',
-      feeEur: '0',
       notes: '',
     });
+    setFeeEurInput('0');
     setManageTypes(false);
     setEditingType(null);
   }
@@ -754,14 +867,31 @@ function AppContent() {
         type: t('dashboard.type'),
         date: t('dashboard.date'),
         quantity: t('dashboard.quantity'),
-        unitPrice: t('dashboard.unitPrice'),
-        fee: t('operation.fee'),
-        total: t('dashboard.total'),
+        unitPrice: `${t('dashboard.unitPrice')} (${displayCurrency})`,
+        fee: `${t('operation.fee')} (${displayCurrency})`,
+        total: `${t('dashboard.total')} (${displayCurrency})`,
         notes: t('operation.notes'),
         buy: t('dashboard.buy'),
         sell: t('dashboard.sell'),
       },
+      currencyMultiplier,
     );
+  }
+
+  async function updateDisplayCurrency(currency: Currency) {
+    if (currency === displayCurrency) return;
+    try {
+      const response = await fetch('/api/v1/auth/me/currency', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ currency }),
+      });
+      if (!response.ok) throw new Error('CURRENCY_PREFERENCE_SAVE_FAILED');
+      setDisplayCurrency(currency);
+      setUser((current) => (current ? { ...current, currency } : current));
+    } catch {
+      toast.error(t('settings.currencySaveError'));
+    }
   }
 
   const filteredOperations = useMemo(
@@ -931,6 +1061,7 @@ function AppContent() {
     return (
       <LoginPage
         onLogin={(nextUser) => {
+          setDisplayCurrency(nextUser.currency ?? Currency.EUR);
           setUser({
             ...nextUser,
             avatar: nextUser.avatar ?? localStorage.getItem(`crypto-avatar:${nextUser.id}`),
@@ -1080,6 +1211,10 @@ function AppContent() {
                 initialSection={settingsSection}
                 accentColor={accentColor}
                 setAccentColor={updateAccentColor}
+                currency={displayCurrency}
+                setCurrency={updateDisplayCurrency}
+                eurUsdRate={eurUsdRate}
+                eurUsdRateDate={eurUsdRateData?.date ?? null}
               />
             ) : activeNav === 'users' && isAdmin ? (
               <AdminManagement />
@@ -1197,14 +1332,14 @@ function AppContent() {
                         />
                       </label>
                       <label className="grid gap-2 text-sm font-medium">
-                        {t('operation.unitPrice')}
+                        {t('operation.unitPrice')} ({displayCurrency})
                         <input
                           className="h-10 cursor-not-allowed rounded-md border border-input bg-muted px-3 font-normal text-muted-foreground"
                           required
                           type="number"
                           readOnly
                           aria-readonly="true"
-                          value={displayedUnitPrice}
+                          value={formatCurrencyInput(displayedUnitPrice, 12)}
                         />
                         {creatingOperation ? (
                           operationQuoteQuery.isPending ? (
@@ -1251,14 +1386,14 @@ function AppContent() {
                         )}
                       </label>
                       <label className="grid gap-2 text-sm font-medium">
-                        {t('operation.fee')}
+                        {t('operation.fee')} ({displayCurrency})
                         <input
                           className="h-10 rounded-md border border-input bg-background px-3 font-normal"
                           type="number"
                           min="0"
                           step="any"
-                          value={form.feeEur}
-                          onChange={(e) => setForm({ ...form, feeEur: e.target.value })}
+                          value={formatCurrencyInput(feeEurInput)}
+                          onChange={(e) => setFeeEurInput(currencyInputToEur(e.target.value))}
                         />
                       </label>
                       <label className="grid gap-2 text-sm font-medium sm:col-span-2">
@@ -1303,9 +1438,9 @@ function AppContent() {
                       <div>
                         <p className="text-muted-foreground">{t('operation.total')}</p>
                         <p className="text-lg font-bold">
-                          {currency.format(
+                          {formatCurrency(
                             (Number(form.quantity) || 0) * (Number(displayedUnitPrice) || 0) +
-                              (Number(form.feeEur) || 0),
+                              (Number(feeEurInput) || 0),
                           )}
                         </p>
                       </div>
@@ -1321,7 +1456,7 @@ function AppContent() {
                                   ? currentOperationQuoteQuery.isPending
                                     ? t('operation.quoteLoading')
                                     : '—'
-                                  : currency.format(currentOperationPrice)}
+                                  : formatCurrency(currentOperationPrice)}
                               </p>
                             </div>
                             {Number(displayedUnitPrice) > 0 && currentOperationPrice != null && (
@@ -1337,7 +1472,7 @@ function AppContent() {
                                 purchaseLabel={t('operation.purchasePrice')}
                                 currentLabel={t('operation.currentQuote')}
                                 changeLabel={t('operation.priceChange')}
-                                formatValue={(amount) => currency.format(amount)}
+                                formatValue={formatCurrency}
                                 locale={language === 'es' ? 'es-ES' : 'en-US'}
                               />
                             )}
@@ -1498,7 +1633,7 @@ function AppContent() {
                     <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
                       <StatCard
                         title={t('dashboard.portfolioValue')}
-                        value={currency.format(value)}
+                        value={formatSelectedCurrency(value)}
                         description={t('dashboard.estimatedValue')}
                         icon={WalletCards}
                         tooltip={t('dashboard.estimatedValue')}
@@ -1506,7 +1641,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.totalCost')}
-                        value={currency.format(invested)}
+                        value={formatSelectedCurrency(invested)}
                         description={t('dashboard.netCapital')}
                         icon={CircleDollarSign}
                         tooltip={t('dashboard.netCapital')}
@@ -1514,7 +1649,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.performance')}
-                        value={`${portfolioChange >= 0 ? '+' : ''}${currency.format(portfolioChange)}`}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${formatSelectedCurrency(portfolioChange)}`}
                         description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
                         icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
                         tooltip={t('dashboard.performanceHelp')}
@@ -1572,7 +1707,7 @@ function AppContent() {
                                       <span className="shrink-0 text-right tabular-nums">
                                         <span className="font-medium">
                                           {holding.compositionAmount
-                                            ? currency.format(holding.compositionAmount)
+                                            ? formatSelectedCurrency(holding.compositionAmount)
                                             : '—'}
                                         </span>
                                         <span className="ml-2 text-xs text-muted-foreground">
@@ -1699,7 +1834,7 @@ function AppContent() {
                                   <strong className="shrink-0 whitespace-nowrap text-right text-sm tabular-nums">
                                     {prices.prices[symbol] == null
                                       ? '—'
-                                      : currency.format(prices.prices[symbol]!)}
+                                      : formatCurrency(prices.prices[symbol]!)}
                                   </strong>
                                 </div>
                               ))}
@@ -1720,7 +1855,7 @@ function AppContent() {
                         buyLabel={t('dashboard.buy')}
                         sellLabel={t('dashboard.sell')}
                         emptyLabel={t('dashboard.operationVolumeEmpty')}
-                        formatValue={(amount) => currency.format(amount)}
+                        formatValue={formatSelectedCurrency}
                       />
                       <FeaturedNewsCard
                         title={t('dashboard.featuredNews')}
@@ -1763,7 +1898,7 @@ function AppContent() {
                     <section className="grid gap-4 sm:grid-cols-3">
                       <StatCard
                         title={t('dashboard.portfolioValue')}
-                        value={currency.format(value)}
+                        value={formatSelectedCurrency(value)}
                         description={t('dashboard.estimatedValue')}
                         icon={WalletCards}
                         tooltip={t('dashboard.estimatedValue')}
@@ -1771,7 +1906,7 @@ function AppContent() {
                       />
                       <StatCard
                         title={t('dashboard.performance')}
-                        value={`${portfolioChange >= 0 ? '+' : ''}${currency.format(portfolioChange)}`}
+                        value={`${portfolioChange >= 0 ? '+' : ''}${formatSelectedCurrency(portfolioChange)}`}
                         description={`${portfolioChangePercent >= 0 ? '+' : ''}${portfolioChangePercent.toLocaleString(language === 'es' ? 'es-ES' : 'en-US', { maximumFractionDigits: 2 })}% ${t('dashboard.vsInvested')}`}
                         icon={portfolioChange >= 0 ? TrendingUp : TrendingDown}
                         tooltip={t('dashboard.performanceHelp')}
@@ -1817,7 +1952,9 @@ function AppContent() {
                               <TableBody>
                                 {trackedSymbols.map((symbol) => {
                                   const holding = holdingsBySymbol.get(symbol);
-                                  const quote = prices.prices[symbol];
+                                  const euroQuote = prices.prices[symbol];
+                                  const quote =
+                                    euroQuote == null ? null : euroQuote * currencyMultiplier;
                                   const estimatedGain = holding?.gain ?? null;
                                   return (
                                     <TableRow key={symbol}>
@@ -1845,7 +1982,7 @@ function AppContent() {
                                         </div>
                                       </TableCell>
                                       <TableCell>
-                                        {quote == null ? '—' : currency.format(quote)}
+                                        {quote == null ? '—' : formatSelectedCurrency(quote)}
                                       </TableCell>
                                       <TableCell>
                                         {holding ? quantityFmt.format(holding.quantity) : '—'}
@@ -1861,7 +1998,7 @@ function AppContent() {
                                               purchaseLabel={t('operation.averageCost')}
                                               currentLabel={t('operation.currentQuote')}
                                               changeLabel={t('dashboard.estimatedGain')}
-                                              formatValue={(amount) => currency.format(amount)}
+                                              formatValue={formatSelectedCurrency}
                                               locale={language === 'es' ? 'es-ES' : 'en-US'}
                                             />
                                             <p
@@ -1872,7 +2009,7 @@ function AppContent() {
                                               }`}
                                             >
                                               {estimatedGain > 0 ? '+' : ''}
-                                              {currency.format(estimatedGain)}
+                                              {formatSelectedCurrency(estimatedGain)}
                                             </p>
                                           </div>
                                         ) : (
@@ -1881,7 +2018,7 @@ function AppContent() {
                                       </TableCell>
                                       <TableCell className="text-right font-semibold">
                                         {holding && quote != null
-                                          ? currency.format(holding.currentValue ?? 0)
+                                          ? formatSelectedCurrency(holding.currentValue ?? 0)
                                           : '—'}
                                       </TableCell>
                                     </TableRow>
@@ -1946,7 +2083,9 @@ function AppContent() {
                                     </div>
                                     <div className="text-right">
                                       <strong className="tabular-nums">
-                                        {marketValue == null ? '—' : currency.format(marketValue)}
+                                        {marketValue == null
+                                          ? '—'
+                                          : formatSelectedCurrency(marketValue)}
                                       </strong>
                                       <p className="text-xs text-muted-foreground">
                                         {share.toLocaleString(
@@ -1988,7 +2127,7 @@ function AppContent() {
                                     }`}
                                   >
                                     {t('dashboard.estimatedGain')}:{' '}
-                                    {gain == null ? '—' : currency.format(gain)}
+                                    {gain == null ? '—' : formatSelectedCurrency(gain)}
                                   </p>
                                 </div>
                               );
@@ -2249,7 +2388,7 @@ function AppContent() {
                                         {quantityFmt.format(Number(op.quantity))}
                                       </TableCell>
                                       <TableCell>
-                                        {currency.format(Number(op.unitPriceEur))}
+                                        {formatCurrency(Number(op.unitPriceEur))}
                                       </TableCell>
                                       <TableCell>
                                         {!priceChange ? (
@@ -2263,14 +2402,16 @@ function AppContent() {
                                             purchaseLabel={t('operation.purchasePrice')}
                                             currentLabel={t('operation.currentQuote')}
                                             changeLabel={t('operation.priceChange')}
-                                            formatValue={(amount) => currency.format(amount)}
+                                            formatValue={formatSelectedCurrency}
                                             locale={language === 'es' ? 'es-ES' : 'en-US'}
                                           />
                                         )}
                                       </TableCell>
                                       <TableCell>
                                         <b>
-                                          {currency.format(portfolio?.operationTotals[op.id] ?? 0)}
+                                          {formatSelectedCurrency(
+                                            portfolio?.operationTotals[op.id] ?? 0,
+                                          )}
                                         </b>
                                       </TableCell>
                                       <TableCell>
@@ -2325,6 +2466,7 @@ function AppContent() {
         onUnreadChange={setNotificationUnread}
         onClose={() => setNotificationsOpen(false)}
         onSettings={() => navTo('settings', 'profile')}
+        formatCurrency={formatCurrency}
       />
       <ConfirmActionDialog
         open={deleteOperationTarget !== null}

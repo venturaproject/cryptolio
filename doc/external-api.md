@@ -59,5 +59,13 @@ Operation writes reuse Cryptolio's validated commands; request DTOs do not accep
 an owner ID. A request missing its scope receives `403`; missing, expired, or
 revoked credentials receive `401`.
 
+Monetary values in these responses follow the owner's saved reference currency.
+Responses include `currency` (`EUR` or `USD`) and `exchangeRate`; quote responses
+also include `sourceCurrency: "EUR"` and `eurPrices` for the canonical source
+values. Portfolio summary monetary fields are returned in `currency`, with the
+original EUR snapshot under `eur`. Operation responses retain `*Eur` source
+fields and also include converted `unitPrice`, `fee`, and `total` fields.
+Operation write fields ending in `Eur` remain EUR-denominated.
+
 The API is rate-limited. Clients should cache asset catalog responses and handle
 `429` and temporary `503` responses with bounded backoff.

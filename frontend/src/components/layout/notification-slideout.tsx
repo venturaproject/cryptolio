@@ -22,12 +22,14 @@ export function NotificationSlideout({
   onUnreadChange,
   onClose,
   onSettings,
+  formatCurrency,
 }: {
   isOpen: boolean;
   unread: boolean;
   onUnreadChange: (unread: boolean) => void;
   onClose: () => void;
   onSettings: () => void;
+  formatCurrency: (amountEur: number) => string;
 }) {
   const { t, language } = useI18n();
   const [items, setItems] = useState<NotificationItem[]>([]);
@@ -201,10 +203,7 @@ export function NotificationSlideout({
                           language === 'es' ? 'es-ES' : 'en-US',
                           { maximumFractionDigits: 2 },
                         ),
-                        amount: new Intl.NumberFormat(language === 'es' ? 'es-ES' : 'en-US', {
-                          style: 'currency',
-                          currency: 'EUR',
-                        }).format(item.data.gainEur),
+                        amount: formatCurrency(item.data.gainEur),
                       })}
                     </p>
                   </CardContent>

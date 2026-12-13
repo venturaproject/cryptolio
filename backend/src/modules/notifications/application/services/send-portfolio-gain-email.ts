@@ -1,17 +1,25 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { EMAIL_SENDER, EmailSender } from '../ports/email-sender';
 
-const formatEur = (amount: number) =>
-  new Intl.NumberFormat('en-GB', { style: 'currency', currency: 'EUR' }).format(amount);
-
 @Injectable()
 export class SendPortfolioGainEmail {
   constructor(@Inject(EMAIL_SENDER) private readonly emailSender: EmailSender) {}
 
-  execute(input: { to: string; thresholdPercent: number; gainPercent: number; gainEur: number }) {
+  execute(input: {
+    to: string;
+    thresholdPercent: number;
+    gainEur: number;
+    gainPercent: number;
+    currency: 'EUR' | 'USD';
+    eurUsdRate?: number;
+  }) {
     const percentage = input.gainPercent.toFixed(2);
     const threshold = input.thresholdPercent.toFixed(2);
-    const gain = formatEur(input.gainEur);
+    const currency = input.currency === 'USD' && Number.isFinite(input.eurUsdRate) ? 'USD' : 'EUR';
+    const gain = new Intl.NumberFormat('en-GB', {
+      style: 'currency',
+      currency,
+    }).format(input.gainEur * (currency === 'USD' ? input.eurUsdRate! : 1));
     const subject = `Cryptolio: portfolio return crossed ${threshold}%`;
     const text = [
       'Your Cryptolio portfolio crossed your configured return threshold.',

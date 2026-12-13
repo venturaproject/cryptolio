@@ -37,6 +37,7 @@ import {
   OperationTypeDto,
   UpdateOperationDto,
 } from './operations.dto';
+import { CurrencyPresentationService } from '../../currency/currency-presentation.service';
 
 @Controller('operations')
 @UseGuards(SessionGuard)
@@ -44,6 +45,7 @@ export class OperationsController {
   constructor(
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
+    private readonly currencyPresentation: CurrencyPresentationService,
   ) {}
 
   private actor(request: Request) {
@@ -69,8 +71,20 @@ export class OperationsController {
   }
 
   @Get()
-  list(@Req() request: Request) {
-    return this.queries.execute(new ListOperationsQuery(this.actor(request)));
+  async list(@Req() request: Request) {
+    const actor = this.actor(request);
+    const [operations, currency] = await Promise.all([
+      this.queries.execute(new ListOperationsQuery(actor)),
+      this.currencyPresentation.context(actor.id),
+    ]);
+    return Array.isArray(operations)
+      ? operations.map((operation) =>
+          this.currencyPresentation.operation(
+            operation as Parameters<CurrencyPresentationService['operation']>[0],
+            currency,
+          ),
+        )
+      : operations;
   }
 
   @Get('asset-preferences')

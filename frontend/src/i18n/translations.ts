@@ -241,7 +241,12 @@ export const messages = {
     'settings.languageDescription': 'Idioma utilizado en la interfaz.',
     'settings.currency': 'Moneda de referencia',
     'settings.currencyDescription':
-      'Las operaciones y la cartera se expresan actualmente en euros.',
+      'Los datos se guardan en EUR y se convierten para mostrarse en la moneda seleccionada.',
+    'settings.currencyRateNote':
+      'Tipo de referencia: 1 EUR = {rate} USD · actualizado el {date} (Frankfurter/ECB).',
+    'settings.currencyRateUnavailable':
+      'No se pudo obtener el tipo EUR/USD; USD no está disponible temporalmente.',
+    'settings.currencySaveError': 'No se pudo guardar la moneda de referencia.',
     'settings.dateFormat': 'Formato de fecha',
     'settings.dateFormatDescription': 'Formato utilizado en el historial de operaciones.',
     'settings.dateSpanish': 'Día / mes / año',
@@ -452,7 +457,7 @@ export const messages = {
     'operation.asset': 'Moneda',
     'operation.date': 'Fecha',
     'operation.quantity': 'Cantidad',
-    'operation.unitPrice': 'Precio por unidad (€)',
+    'operation.unitPrice': 'Precio por unidad',
     'operation.quoteLoading': 'Consultando cotización para esta fecha…',
     'operation.currentQuote': 'Cotización actual',
     'operation.purchasePrice': 'Precio de compra',
@@ -466,7 +471,7 @@ export const messages = {
       'Precio histórico registrado; no hay información del origen de la cotización.',
     'operation.quotedAssetDateLocked':
       'El activo y la fecha se conservan para mantener la trazabilidad del precio.',
-    'operation.fee': 'Comisión (€)',
+    'operation.fee': 'Comisión',
     'operation.notes': 'Notas (opcional)',
     'operation.notesPlaceholder': 'Exchange, referencia…',
     'operation.cancel': 'Cancelar',
@@ -763,7 +768,12 @@ export const messages = {
     'settings.languageDescription': 'Language used in the interface.',
     'settings.currency': 'Reference currency',
     'settings.currencyDescription':
-      'Transactions and portfolio values are currently shown in euros.',
+      'Data is stored in EUR and converted for display in the selected currency.',
+    'settings.currencyRateNote':
+      'Reference rate: 1 EUR = {rate} USD · updated {date} (Frankfurter/ECB).',
+    'settings.currencyRateUnavailable':
+      'The EUR/USD rate could not be loaded; USD is temporarily unavailable.',
+    'settings.currencySaveError': 'Could not save the reference currency.',
     'settings.dateFormat': 'Date format',
     'settings.dateFormatDescription': 'Date format used in transaction history.',
     'settings.dateSpanish': 'Day / month / year',
@@ -971,7 +981,7 @@ export const messages = {
     'operation.asset': 'Asset',
     'operation.date': 'Date',
     'operation.quantity': 'Quantity',
-    'operation.unitPrice': 'Unit price (€)',
+    'operation.unitPrice': 'Unit price',
     'operation.quoteLoading': 'Fetching the quote for this date…',
     'operation.currentQuote': 'Current quote',
     'operation.purchasePrice': 'Purchase price',
@@ -985,7 +995,7 @@ export const messages = {
       'Recorded historical price; quote source information is unavailable.',
     'operation.quotedAssetDateLocked':
       'Asset and date stay fixed to preserve the price quote’s traceability.',
-    'operation.fee': 'Fee (€)',
+    'operation.fee': 'Fee',
     'operation.notes': 'Notes (optional)',
     'operation.notesPlaceholder': 'Exchange, reference…',
     'operation.cancel': 'Cancel',

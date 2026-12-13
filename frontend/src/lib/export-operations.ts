@@ -40,6 +40,7 @@ export function downloadOperationsExcel(
     buy: string;
     sell: string;
   },
+  multiplier = 1,
 ) {
   const headers = [
     labels.asset,
@@ -56,11 +57,11 @@ export function downloadOperationsExcel(
     operation.typeName ?? (operation.type === 'BUY' ? labels.buy : labels.sell),
     operation.date,
     String(Number(operation.quantity)),
-    operation.unitPriceEur,
-    operation.feeEur,
+    String(Number(operation.unitPriceEur) * multiplier),
+    String(Number(operation.feeEur) * multiplier),
     (
-      Number(operation.quantity) * Number(operation.unitPriceEur) +
-      Number(operation.feeEur)
+      (Number(operation.quantity) * Number(operation.unitPriceEur) + Number(operation.feeEur)) *
+      multiplier
     ).toFixed(2),
     operation.notes,
   ]);

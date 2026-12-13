@@ -10,12 +10,14 @@ import { PORTFOLIO_READ_REPOSITORY } from './application/ports/portfolio-read.re
 import { GetPortfolioSummaryHandler } from './infrastructure/cqrs/get-portfolio-summary.handler';
 import { TypeOrmPortfolioReadRepository } from './infrastructure/persistence/typeorm-portfolio-read.repository';
 import { PortfolioController } from './http/portfolio.controller';
+import { CurrencyModule } from '../currency/currency.module';
 
 @Module({
   imports: [
     CqrsModule,
     TypeOrmModule.forFeature([Operation, OperationType, AssetQuote]),
     AuthModule,
+    CurrencyModule,
   ],
   controllers: [PortfolioController],
   providers: [

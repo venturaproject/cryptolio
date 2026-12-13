@@ -19,9 +19,15 @@ import { ExternalApiAuthController } from './external-api-auth.controller';
 import { ExternalApiController } from './external-api.controller';
 import { AdminApiClientsController } from './admin-api-clients.controller';
 import { AppUser } from '../user.entity';
+import { CurrencyModule } from '../currency/currency.module';
 
 @Module({
-  imports: [CqrsModule, TypeOrmModule.forFeature([ApiClient, ApiClientToken, AppUser]), AuthModule],
+  imports: [
+    CqrsModule,
+    TypeOrmModule.forFeature([ApiClient, ApiClientToken, AppUser]),
+    AuthModule,
+    CurrencyModule,
+  ],
   controllers: [
     ApiAccessController,
     AdminApiClientsController,

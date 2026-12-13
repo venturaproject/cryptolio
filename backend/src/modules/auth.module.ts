@@ -24,7 +24,15 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { Throttle } from '@nestjs/throttler';
-import { IsBoolean, IsEmail, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsEmail,
+  IsIn,
+  IsOptional,
+  IsString,
+  MaxLength,
+  MinLength,
+} from 'class-validator';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Request, Response } from 'express';
 import { Repository } from 'typeorm';
@@ -148,6 +156,11 @@ class UpdateAvatarDto {
   @IsString()
   @MaxLength(350_000)
   avatar!: string | null;
+}
+
+class UpdateCurrencyDto {
+  @IsIn(['EUR', 'USD'])
+  currency!: 'EUR' | 'USD';
 }
 
 const MAX_AVATAR_BYTES = 256 * 1024;
@@ -529,6 +542,15 @@ export class AuthService implements OnModuleInit {
     return { avatar };
   }
 
+  async updateCurrency(userId: string, currency: 'EUR' | 'USD') {
+    const updated = (await this.users.query(
+      'UPDATE app_users SET currency = $1 WHERE id = $2 AND active = true RETURNING currency',
+      [currency, userId],
+    )) as { currency: 'EUR' | 'USD' }[];
+    if (updated.length === 0) throw new UnauthorizedException();
+    return { currency: updated[0].currency };
+  }
+
   publicUser(user: AppUser) {
     return {
       id: user.id,
@@ -536,6 +558,7 @@ export class AuthService implements OnModuleInit {
       email: user.email,
       active: user.active,
       avatar: user.avatar ?? null,
+      currency: user.currency ?? 'EUR',
       roles: user.roles?.map((role) => role.name) ?? [],
       mfaEnabled: user.mfaEnabled,
     };
@@ -694,6 +717,14 @@ class AuthController {
     const session = readSession(request);
     if (!session) throw new UnauthorizedException();
     return this.auth.updateAvatar(session.id, body.avatar);
+  }
+
+  @Patch('me/currency')
+  @UseGuards(SessionGuard)
+  updateCurrency(@Req() request: Request, @Body() body: UpdateCurrencyDto) {
+    const session = readSession(request);
+    if (!session) throw new UnauthorizedException();
+    return this.auth.updateCurrency(session.id, body.currency);
   }
 }
 

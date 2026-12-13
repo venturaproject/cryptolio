@@ -21,6 +21,7 @@ export class AppUser {
   @Column({ name: 'mfa_secret', type: 'text', nullable: true, select: false })
   mfaSecret!: string | null;
   @Column({ type: 'text', nullable: true }) avatar!: string | null;
+  @Column({ type: 'varchar', length: 3, default: 'EUR' }) currency!: 'EUR' | 'USD';
   @ManyToMany(() => Role, (role) => role.users, { cascade: false })
   @JoinTable({
     name: 'user_roles',

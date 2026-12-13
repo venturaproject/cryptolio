@@ -9,6 +9,7 @@ import {
   Req,
   UseGuards,
   BadRequestException,
+  Inject,
 } from '@nestjs/common';
 import { CqrsModule, EventBus, EventsHandler, IEventHandler } from '@nestjs/cqrs';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
@@ -20,6 +21,11 @@ import { Operation } from '../operation.entity';
 import { OperationType } from '../operation-type.entity';
 import { AssetQuote } from '../asset-quote.entity';
 import { AppUser } from '../user.entity';
+import { PricesModule } from '../prices.module';
+import {
+  EXCHANGE_RATE_PROVIDER,
+  type ExchangeRateProvider,
+} from '../prices/application/ports/exchange-rate.provider';
 import { AssetQuotesRefreshedEvent } from './application/events/asset-quotes-refreshed.event';
 import { Notification } from './notification.entity';
 import { PortfolioAlertPreference } from './portfolio-alert-preference.entity';
@@ -267,6 +273,7 @@ export class SendPortfolioGainEmailHandler implements IEventHandler<PortfolioGai
     @InjectRepository(PortfolioAlertPreference)
     private readonly preferences: Repository<PortfolioAlertPreference>,
     private readonly sendPortfolioGainEmail: SendPortfolioGainEmail,
+    @Inject(EXCHANGE_RATE_PROVIDER) private readonly exchangeRates: ExchangeRateProvider,
   ) {}
 
   async handle(event: PortfolioGainThresholdCrossedEvent) {
@@ -276,15 +283,26 @@ export class SendPortfolioGainEmailHandler implements IEventHandler<PortfolioGai
     if (!preference) return;
     const user = await this.users.findOne({
       where: { id: event.ownerId, active: true },
-      select: { id: true, email: true },
+      select: { id: true, email: true, currency: true },
     });
     if (!user) return;
     try {
+      let currency: 'EUR' | 'USD' = user.currency === 'USD' ? 'USD' : 'EUR';
+      let eurUsdRate: number | undefined;
+      if (currency === 'USD') {
+        try {
+          eurUsdRate = (await this.exchangeRates.getEurUsdRate()).rate;
+        } catch {
+          currency = 'EUR';
+        }
+      }
       await this.sendPortfolioGainEmail.execute({
         to: user.email,
         thresholdPercent: event.thresholdPercent,
         gainPercent: event.gainPercent,
         gainEur: event.gainEur,
+        currency,
+        ...(eurUsdRate ? { eurUsdRate } : {}),
       });
     } catch {
       // Email failure must not roll back the in-app notification or quote refresh.
@@ -297,6 +315,7 @@ export class SendPortfolioGainEmailHandler implements IEventHandler<PortfolioGai
   imports: [
     CqrsModule,
     AuthModule,
+    PricesModule,
     TypeOrmModule.forFeature([
       Notification,
       PortfolioAlertPreference,

@@ -29,6 +29,7 @@ import { GetPortfolioSummaryQuery } from '../portfolio/application/queries/get-p
 import { GetAssetCatalogQuery } from '../prices/application/queries/get-asset-catalog.query';
 import { GetAssetQuotesQuery } from '../prices/application/queries/get-asset-quotes.query';
 import { ApiClientAuthGuard, apiClientPrincipal, requireScope } from './api-client-auth.guard';
+import { CurrencyPresentationService } from '../currency/currency-presentation.service';
 
 @Controller('ext')
 @UseGuards(ApiClientAuthGuard)
@@ -36,6 +37,7 @@ export class ExternalApiController {
   constructor(
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
+    private readonly currencyPresentation: CurrencyPresentationService,
   ) {}
 
   private dispatch<T>(action: Promise<T>): Promise<T> {
@@ -48,10 +50,17 @@ export class ExternalApiController {
   }
 
   @Get('portfolio/summary')
-  portfolioSummary(@Req() request: Request) {
+  async portfolioSummary(@Req() request: Request) {
     const principal = apiClientPrincipal(request);
     requireScope(principal, 'portfolio:read');
-    return this.queries.execute(new GetPortfolioSummaryQuery(principal.ownerId, false));
+    const [summary, currency] = await Promise.all([
+      this.queries.execute(new GetPortfolioSummaryQuery(principal.ownerId, false)),
+      this.currencyPresentation.context(principal.ownerId),
+    ]);
+    return this.currencyPresentation.portfolio(
+      summary as unknown as Parameters<CurrencyPresentationService['portfolio']>[0],
+      currency,
+    );
   }
 
   @Get('assets')
@@ -63,8 +72,9 @@ export class ExternalApiController {
 
   @Get('assets/prices')
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  assetPrices(@Req() request: Request, @Query('symbols') symbols = '') {
-    requireScope(apiClientPrincipal(request), 'assets:read');
+  async assetPrices(@Req() request: Request, @Query('symbols') symbols = '') {
+    const principal = apiClientPrincipal(request);
+    requireScope(principal, 'assets:read');
     if (
       typeof symbols !== 'string' ||
       !symbols.length ||
@@ -74,18 +84,36 @@ export class ExternalApiController {
     ) {
       throw new BadRequestException('PRICE_SYMBOLS_INVALID');
     }
-    return this.queries.execute(
-      new GetAssetQuotesQuery([
-        ...new Set(symbols.split(',').map((symbol) => symbol.toUpperCase())),
-      ]),
+    const [snapshot, currency] = await Promise.all([
+      this.queries.execute(
+        new GetAssetQuotesQuery([
+          ...new Set(symbols.split(',').map((symbol) => symbol.toUpperCase())),
+        ]),
+      ),
+      this.currencyPresentation.context(principal.ownerId),
+    ]);
+    return this.currencyPresentation.prices(
+      snapshot as { prices: Record<string, number | string | null> },
+      currency,
     );
   }
 
   @Get('operations')
-  listOperations(@Req() request: Request) {
+  async listOperations(@Req() request: Request) {
     const principal = apiClientPrincipal(request);
     requireScope(principal, 'operations:read');
-    return this.queries.execute(new ListOperationsQuery({ id: principal.ownerId, isAdmin: false }));
+    const [operations, currency] = await Promise.all([
+      this.queries.execute(new ListOperationsQuery({ id: principal.ownerId, isAdmin: false })),
+      this.currencyPresentation.context(principal.ownerId),
+    ]);
+    return Array.isArray(operations)
+      ? operations.map((operation) =>
+          this.currencyPresentation.operation(
+            operation as Parameters<CurrencyPresentationService['operation']>[0],
+            currency,
+          ),
+        )
+      : operations;
   }
 
   @Post('operations')

@@ -9,6 +9,7 @@ import { PricesModule } from './prices.module';
 import { HISTORICAL_MARKET_DATA_PROVIDER } from './prices/application/ports/historical-market-data.provider';
 import type { HistoricalMarketDataProvider } from './prices/application/ports/historical-market-data.provider';
 import { OperationsController } from './operations/http/operations.controller';
+import { CurrencyModule } from './currency/currency.module';
 import { OperationsUseCases } from './operations/application/operations.use-cases';
 import { OPERATIONS_REPOSITORY } from './operations/application/ports/operations.repository';
 import { OperationDemoSeed } from './operations/infrastructure/scheduling/operation-demo-seed';
@@ -31,6 +32,7 @@ import {
     TypeOrmModule.forFeature([Operation, OperationType, AssetPreference]),
     AuthModule,
     PricesModule,
+    CurrencyModule,
   ],
   controllers: [OperationsController],
   providers: [

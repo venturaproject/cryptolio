@@ -37,6 +37,11 @@ import { GetAssetCatalog } from './prices/application/use-cases/get-asset-catalo
 import { ASSET_CATALOG_REPOSITORY } from './prices/application/ports/asset-catalog.repository';
 import { MARKET_ASSET_CATALOG_PROVIDER } from './prices/application/ports/market-asset-catalog.provider';
 import { TypeOrmAssetCatalogRepository } from './prices/infrastructure/persistence/typeorm-asset-catalog.repository';
+import { EXCHANGE_RATE_PROVIDER } from './prices/application/ports/exchange-rate.provider';
+import { GetEurUsdExchangeRateQuery } from './prices/application/queries/get-eur-usd-exchange-rate.query';
+import { GetEurUsdExchangeRate } from './prices/application/use-cases/get-eur-usd-exchange-rate';
+import { GetEurUsdExchangeRateHandler } from './prices/infrastructure/cqrs/get-eur-usd-exchange-rate.handler';
+import { FrankfurterExchangeRateProvider } from './prices/infrastructure/providers/frankfurter-exchange-rate.provider';
 
 const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'DOGE', 'SOL', 'ADA'];
 
@@ -76,6 +81,15 @@ class PricesController {
     return this.queries.execute(
       new GetAssetQuotesQuery(requested.map((symbol) => symbol.toUpperCase())),
     );
+  }
+
+  @Get('exchange-rate')
+  async exchangeRate() {
+    try {
+      return await this.queries.execute(new GetEurUsdExchangeRateQuery());
+    } catch {
+      throw new ServiceUnavailableException('EXCHANGE_RATE_UNAVAILABLE');
+    }
   }
 
   @Get('history')
@@ -152,12 +166,20 @@ class PricesController {
   providers: [
     GetAssetQuotesHandler,
     GetAssetCatalogHandler,
+    GetEurUsdExchangeRateHandler,
     RefreshAssetQuotesHandler,
     QuoteRefreshScheduler,
     QuoteHistoryCleanupScheduler,
     TypeOrmAssetQuoteRepository,
     TypeOrmAssetCatalogRepository,
     CoinGeckoMarketDataProvider,
+    FrankfurterExchangeRateProvider,
+    {
+      provide: GetEurUsdExchangeRate,
+      useFactory: (exchangeRates: FrankfurterExchangeRateProvider) =>
+        new GetEurUsdExchangeRate(exchangeRates),
+      inject: [EXCHANGE_RATE_PROVIDER],
+    },
     {
       provide: GetAssetQuotes,
       useFactory: (quotes: TypeOrmAssetQuoteRepository) => new GetAssetQuotes(quotes),
@@ -180,7 +202,8 @@ class PricesController {
     { provide: MARKET_DATA_PROVIDER, useExisting: CoinGeckoMarketDataProvider },
     { provide: HISTORICAL_MARKET_DATA_PROVIDER, useExisting: CoinGeckoMarketDataProvider },
     { provide: MARKET_ASSET_CATALOG_PROVIDER, useExisting: CoinGeckoMarketDataProvider },
+    { provide: EXCHANGE_RATE_PROVIDER, useExisting: FrankfurterExchangeRateProvider },
   ],
-  exports: [HISTORICAL_MARKET_DATA_PROVIDER],
+  exports: [HISTORICAL_MARKET_DATA_PROVIDER, EXCHANGE_RATE_PROVIDER],
 })
 export class PricesModule {}
