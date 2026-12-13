@@ -22,6 +22,7 @@ import {
   type VisibilityState,
 } from '@tanstack/react-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { useI18n } from '../i18n/context';
 import {
   Table,
@@ -48,8 +49,10 @@ import {
 import { StatCard } from '../components/dashboard/stat-card';
 import { AdminUserEditPage } from './AdminUserEditPage';
 import { AdminAccessEditPage } from './AdminAccessEditPage';
+import AdminApiClientsTab from './AdminApiClientsTab';
+import { ConfirmActionDialog } from '../components/ui/confirm-action-dialog';
 
-type Resource = 'users' | 'roles' | 'permissions';
+type Resource = 'users' | 'api-clients' | 'roles' | 'permissions';
 type UserRecord = {
   id: string;
   name: string;
@@ -71,6 +74,7 @@ type Row = UserRecord | RoleRecord | PermissionRecord;
 
 const endpoints: Record<Resource, string> = {
   users: '/api/v1/admin/users',
+  'api-clients': '/api/v1/admin/api-clients',
   roles: '/api/v1/admin/roles',
   permissions: '/api/v1/admin/permissions',
 };
@@ -81,6 +85,9 @@ function isRole(row: Row): row is RoleRecord {
 function isPermission(row: Row): row is PermissionRecord {
   return 'description' in row && !('permissions' in row);
 }
+function isUser(row: Row): row is UserRecord {
+  return 'email' in row && 'roles' in row && Array.isArray(row.roles);
+}
 
 export default function AdminManagement({
   resource: initialResource = 'users',
@@ -90,12 +97,15 @@ export default function AdminManagement({
   const { t } = useI18n();
   const queryClient = useQueryClient();
   const [resource, setResource] = useState<Resource>(initialResource);
+  const mainTab = resource === 'api-clients' ? 'api-clients' : 'users';
   const [query, setQuery] = useState('');
   const [userStatus, setUserStatus] = useState<'all' | 'active' | 'inactive'>('all');
   const [sorting, setSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] = useState<VisibilityState>({});
   const [rowSelection, setRowSelection] = useState({});
   const [modal, setModal] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<Row | null>(null);
+  const [deletePending, setDeletePending] = useState(false);
   const [editing, setEditing] = useState<Row | null>(null);
   const [editingUser, setEditingUser] = useState<UserRecord | null>(null);
   const [accessPage, setAccessPage] = useState(false);
@@ -109,19 +119,30 @@ export default function AdminManagement({
     description: '',
     permissions: [] as string[],
   });
-  const titleKey = `admin.${resource}Title` as const;
-  const descriptionKey = `admin.${resource}Description` as const;
+  const titleKey = (
+    resource === 'api-clients' ? 'admin.apiClientsTitle' : `admin.${resource}Title`
+  ) as never;
+  const descriptionKey = (
+    resource === 'api-clients' ? 'admin.apiClientsDescription' : `admin.${resource}Description`
+  ) as never;
   const rowsQuery = useQuery({
     queryKey: ['admin', resource],
+    enabled: resource !== 'api-clients',
     queryFn: async () => {
       const response = await fetch(endpoints[resource]);
       if (!response.ok) throw new Error('ADMIN_LIST_FAILED');
-      return (await response.json()) as Row[];
+      const result = (await response.json()) as Row[];
+      if (resource !== 'users') return result;
+      return result.map((row) => {
+        if (!isUser(row) || row.avatar) return row;
+        const cachedAvatar = localStorage.getItem(`crypto-avatar:${row.id}`);
+        return cachedAvatar ? { ...row, avatar: cachedAvatar } : row;
+      });
     },
   });
   const permissionsQuery = useQuery({
     queryKey: ['admin', 'permissions'],
-    enabled: resource !== 'permissions',
+    enabled: resource !== 'permissions' && resource !== 'api-clients',
     queryFn: async () => {
       const response = await fetch(endpoints.permissions);
       if (!response.ok) throw new Error('ADMIN_LIST_FAILED');
@@ -141,14 +162,14 @@ export default function AdminManagement({
   const permissions = useMemo(() => permissionsQuery.data ?? [], [permissionsQuery.data]);
   const roles = useMemo(() => rolesQuery.data ?? [], [rolesQuery.data]);
   const loading = rowsQuery.isPending;
-  const userRows =
-    resource === 'users' ? rows.filter((row): row is UserRecord => 'email' in row) : [];
+  const userRows = resource === 'users' ? rows.filter((row): row is UserRecord => isUser(row)) : [];
   const activeUsers = userRows.filter((row) => row.active).length;
   const inactiveUsers = userRows.length - activeUsers;
 
   const filtered = useMemo(
     () =>
       rows.filter((row) => {
+        if (resource === 'api-clients') return false;
         if (
           resource === 'users' &&
           'active' in row &&
@@ -160,7 +181,9 @@ export default function AdminManagement({
           ? `${row.name} ${row.description}`
           : isPermission(row)
             ? `${row.name} ${row.description}`
-            : `${row.name} ${row.email} ${row.roles.join(' ')}`;
+            : isUser(row)
+              ? `${row.name} ${row.email} ${row.roles.join(' ')}`
+              : '';
         return text.toLowerCase().includes(query.toLowerCase());
       }),
     [rows, query, resource, userStatus],
@@ -202,7 +225,7 @@ export default function AdminManagement({
           </button>
           <button
             className="inline-grid size-7 place-items-center rounded text-destructive hover:bg-destructive/10"
-            onClick={() => void remove(row.original)}
+            onClick={() => setDeleteTarget(row.original)}
             aria-label={t('admin.delete')}
             title={t('admin.delete')}
           >
@@ -235,6 +258,14 @@ export default function AdminManagement({
               aria-label={t('table.selectRow')}
             />
           ),
+        },
+        {
+          id: 'avatar',
+          enableSorting: false,
+          enableHiding: false,
+          meta: { className: 'w-14 min-w-14' },
+          header: t('admin.avatar'),
+          accessorFn: (row) => (isUser(row) ? (row.avatar ?? '') : ''),
         },
         textColumn('name', t('admin.name'), (row) => row.name),
         textColumn('email', t('admin.email'), (row) => ('email' in row ? row.email : '')),
@@ -361,7 +392,7 @@ export default function AdminManagement({
   }
 
   async function remove(row: Row) {
-    if (!window.confirm(t('admin.confirmDelete'))) return;
+    setDeletePending(true);
     try {
       const response = await fetch(`${endpoints[resource]}/${row.id}`, { method: 'DELETE' });
       if (!response.ok) {
@@ -373,14 +404,18 @@ export default function AdminManagement({
         if (code === 'ADMIN_ROLE_PROTECTED') throw new Error(t('admin.protectedRole'));
         throw new Error(t('admin.requestError'));
       }
-      setNotice(
+      toast.success(
         t(
           `admin.${resource === 'users' ? 'userDeleted' : resource === 'roles' ? 'roleDeleted' : 'permissionDeleted'}` as never,
         ),
       );
+      setDeleteTarget(null);
       await queryClient.invalidateQueries({ queryKey: ['admin'] });
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : t('admin.requestError'));
+      toast.error(reason instanceof Error ? reason.message : t('admin.requestError'));
+      setDeleteTarget(null);
+    } finally {
+      setDeletePending(false);
     }
   }
 
@@ -397,7 +432,7 @@ export default function AdminManagement({
       />
     );
   }
-  if (accessPage && resource !== 'users') {
+  if (accessPage && resource !== 'users' && resource !== 'api-clients') {
     return (
       <AdminAccessEditPage
         resource={resource}
@@ -416,6 +451,44 @@ export default function AdminManagement({
     );
   }
 
+  if (resource === 'api-clients') {
+    return (
+      <section className="admin-management">
+        <header className="admin-management-heading">
+          <div>
+            <div className="eyebrow">{t('settings.administration')}</div>
+            <h1>{t('admin.usersTitle')}</h1>
+            <p>{t('admin.usersDescription')}</p>
+          </div>
+        </header>
+        <Tabs
+          value={mainTab}
+          onValueChange={(value) => {
+            setResource(value as 'users' | 'api-clients');
+            setNotice('');
+            setError('');
+            setQuery('');
+            setSorting([]);
+          }}
+          className="mb-5"
+        >
+          <TabsList aria-label={t('settings.tabsLabel')} className="h-10 bg-transparent">
+            {(['users', 'api-clients'] as const).map((tab) => (
+              <TabsTrigger
+                key={tab}
+                value={tab}
+                className="px-3 text-xs data-[state=active]:bg-muted data-[state=active]:text-foreground data-[state=active]:shadow-none"
+              >
+                {t((tab === 'api-clients' ? 'admin.apiClientsTab' : `admin.${tab}Tab`) as never)}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+        <AdminApiClientsTab />
+      </section>
+    );
+  }
+
   return (
     <section className="admin-management">
       <header className="admin-management-heading">
@@ -426,9 +499,9 @@ export default function AdminManagement({
         </div>
       </header>
       <Tabs
-        value={resource}
+        value={mainTab}
         onValueChange={(value) => {
-          setResource(value as Resource);
+          setResource(value as 'users' | 'api-clients');
           setNotice('');
           setError('');
           setQuery('');
@@ -437,17 +510,36 @@ export default function AdminManagement({
         className="mb-5"
       >
         <TabsList aria-label={t('settings.tabsLabel')} className="h-10 bg-transparent">
-          {(['users', 'roles', 'permissions'] as Resource[]).map((tab) => (
+          {(['users', 'api-clients'] as const).map((tab) => (
             <TabsTrigger
               key={tab}
               value={tab}
               className="px-3 text-xs data-[state=active]:bg-muted data-[state=active]:text-foreground data-[state=active]:shadow-none"
             >
-              {t(`admin.${tab}Tab` as never)}
+              {t((tab === 'api-clients' ? 'admin.apiClientsTab' : `admin.${tab}Tab`) as never)}
             </TabsTrigger>
           ))}
         </TabsList>
       </Tabs>
+      <div className="mb-4 flex flex-wrap items-center gap-2 border-t pt-3">
+        <span className="mr-1 text-xs font-medium text-muted-foreground">
+          {t('admin.accessControlGroup')}
+        </span>
+        <Button
+          variant={resource === 'roles' ? 'secondary' : 'ghost'}
+          size="sm"
+          onClick={() => setResource('roles')}
+        >
+          {t('admin.rolesTab')}
+        </Button>
+        <Button
+          variant={resource === 'permissions' ? 'secondary' : 'ghost'}
+          size="sm"
+          onClick={() => setResource('permissions')}
+        >
+          {t('admin.permissionsTab')}
+        </Button>
+      </div>
       {resource === 'users' && (
         <section className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
@@ -520,6 +612,7 @@ export default function AdminManagement({
             <DataTableViewOptions
               table={table}
               columnLabels={{
+                avatar: t('admin.avatar'),
                 name: t('admin.name'),
                 email: t('admin.email'),
                 roles: t('admin.role'),
@@ -609,22 +702,26 @@ export default function AdminManagement({
                               {flexRender(cell.column.columnDef.cell, cell.getContext())}
                             </TableCell>
                           );
-                        if (resource === 'users' && 'email' in original) {
+                        if (resource === 'users' && isUser(original)) {
+                          if (cell.column.id === 'avatar') {
+                            return (
+                              <TableCell key={cell.id} className="w-14 px-3">
+                                <Avatar className="size-9">
+                                  <AvatarImage
+                                    src={original.avatar ?? undefined}
+                                    alt={original.name}
+                                  />
+                                  <AvatarFallback className="border border-border bg-muted text-muted-foreground">
+                                    {original.name.slice(0, 1).toUpperCase()}
+                                  </AvatarFallback>
+                                </Avatar>
+                              </TableCell>
+                            );
+                          }
                           if (cell.column.id === 'name') {
                             return (
                               <TableCell key={cell.id} className="px-4">
-                                <span className="inline-flex items-center gap-2 font-medium">
-                                  <Avatar className="size-8 rounded-md">
-                                    <AvatarImage
-                                      src={original.avatar ?? undefined}
-                                      alt={original.name}
-                                    />
-                                    <AvatarFallback className="rounded-md text-xs">
-                                      {original.name.slice(0, 1).toUpperCase()}
-                                    </AvatarFallback>
-                                  </Avatar>
-                                  {original.name}
-                                </span>
+                                <span className="font-medium">{original.name}</span>
                               </TableCell>
                             );
                           }
@@ -844,6 +941,20 @@ export default function AdminManagement({
           </form>
         </div>
       )}
+      <ConfirmActionDialog
+        open={deleteTarget !== null}
+        title={t('admin.delete')}
+        description={t('admin.confirmDelete')}
+        cancelLabel={t('admin.cancel')}
+        confirmLabel={t('admin.delete')}
+        busy={deletePending}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeleteTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteTarget) void remove(deleteTarget);
+        }}
+      />
     </section>
   );
 }

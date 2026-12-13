@@ -7,16 +7,59 @@ import type {
   HistoricalEurQuote,
   HistoricalMarketDataProvider,
 } from '../../application/ports/historical-market-data.provider';
+import type { MarketAssetCatalogProvider } from '../../application/ports/market-asset-catalog.provider';
+import type { CatalogAsset } from '../../application/ports/asset-catalog.repository';
 
 @Injectable()
 export class CoinGeckoMarketDataProvider
-  implements MarketDataProvider, HistoricalMarketDataProvider
+  implements MarketDataProvider, HistoricalMarketDataProvider, MarketAssetCatalogProvider
 {
   private readonly quoteCache = new Map<string, { quote: HistoricalEurQuote; expiresAt: number }>();
 
   constructor(
     @InjectRepository(MarketCatalogCache) private readonly catalog: Repository<MarketCatalogCache>,
   ) {}
+
+  async fetchCatalog(): Promise<CatalogAsset[]> {
+    const [listResponse, marketResponse] = await Promise.all([
+      fetch('https://api.coingecko.com/api/v3/coins/list?include_platform=false', {
+        signal: AbortSignal.timeout(10000),
+      }),
+      fetch(
+        'https://api.coingecko.com/api/v3/coins/markets?vs_currency=eur&order=market_cap_desc&per_page=250&page=1&sparkline=false',
+        { signal: AbortSignal.timeout(10000) },
+      ),
+    ]);
+    if (!listResponse.ok) throw new Error('Coin catalog unavailable');
+    const catalog = (await listResponse.json()) as { id: string; symbol: string; name: string }[];
+    const markets = marketResponse.ok
+      ? ((await marketResponse.json()) as {
+          id: string;
+          symbol: string;
+          name: string;
+          image?: string;
+        }[])
+      : [];
+    const bySymbol = new Map<string, CatalogAsset>();
+    for (const coin of markets) {
+      const symbol = coin.symbol?.trim().toUpperCase();
+      if (symbol && /^[A-Z0-9]{2,12}$/.test(symbol) && !bySymbol.has(symbol)) {
+        bySymbol.set(symbol, {
+          id: coin.id,
+          symbol,
+          name: coin.name,
+          imageUrl: coin.image ?? null,
+        });
+      }
+    }
+    for (const coin of catalog) {
+      const symbol = coin.symbol?.trim().toUpperCase();
+      const name = coin.name?.trim();
+      if (!symbol || !name || !/^[A-Z0-9]{2,12}$/.test(symbol) || bySymbol.has(symbol)) continue;
+      bySymbol.set(symbol, { id: coin.id, symbol, name, imageUrl: null });
+    }
+    return [...bySymbol.values()];
+  }
 
   async getEurQuotes(symbols: string[]) {
     const response = await fetch(

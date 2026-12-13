@@ -36,12 +36,30 @@ flowchart LR
 | --- | --- |
 | `operations` | Portfolio operations, configurable types, ownership, and user validation |
 | `prices` | Market catalog, persisted quotes, lookup, and manual/hourly refresh |
+| `portfolio` | Read-only portfolio valuation, positions, composition, and activity summaries |
 | `auth` | Sessions and authenticated user |
 | `admin` | Explicitly authorized global administration |
+| `api-access` | User-owned external integrations, scoped bearer tokens, and API-client administration |
 
 Each module keeps its HTTP adapters, use cases, model/ports, and persistence or
 external-service adapters within its own boundary. Do not add business rules to
 controllers or consolidate modules into a single file.
+
+The portfolio summary is a CQRS read: the HTTP adapter dispatches
+`GetPortfolioSummaryQuery` through `QueryBus`, the handler invokes the
+application use case, and the use case calculates the summary from a read
+repository port. The TypeORM adapter is the only layer that reads operations,
+operation types, and current quotes. The frontend consumes the resulting
+summary as server state; it does not calculate portfolio positions or returns.
+
+External clients authenticate independently of browser sessions. An API client
+belongs to one user; access tokens resolve to that owner and only the commands
+and queries already used by the internal API. The admin interface exposes
+separate Users and API users tabs, with scoped permissions and explicit owner
+association. The external API supports asset catalog/quote reads, portfolio
+summary, and operation reads and writes; API client secrets and token values
+are never stored in plaintext.
+See [external-api.md](external-api.md) for routes and token usage.
 
 ## Quote flow
 

@@ -1,0 +1,46 @@
+export const OPERATIONS_REPOSITORY = Symbol('OPERATIONS_REPOSITORY');
+
+export interface OperationRecord {
+  id: string;
+  type: string;
+  ownerId: string | null;
+  symbol: string;
+  date: string;
+  quantity: string;
+  unitPriceEur: string;
+  priceQuotedAt: Date | null;
+  priceQuoteSource: string | null;
+  feeEur: string;
+  notes: string;
+  createdAt: Date;
+}
+
+export interface OperationTypeRecord {
+  code: string;
+  name: string;
+  effect: 'BUY' | 'SELL';
+  color: string | null;
+  ownerId: string | null;
+  isDefault: boolean;
+}
+
+export interface OperationPreferences {
+  symbol: string;
+  decimals: number;
+}
+
+export interface OperationsRepository {
+  findOperations(ownerId: string, includeAllOwners: boolean): Promise<OperationRecord[]>;
+  findOperation(id: string): Promise<OperationRecord | null>;
+  saveOperation(operation: Partial<OperationRecord>): Promise<OperationRecord>;
+  deleteOperation(id: string): Promise<boolean>;
+  findTypes(ownerId: string, includeAllOwners: boolean): Promise<OperationTypeRecord[]>;
+  findType(code: string): Promise<OperationTypeRecord | null>;
+  saveType(type: Partial<OperationTypeRecord>): Promise<OperationTypeRecord>;
+  findPreferences(ownerId: string): Promise<OperationPreferences[]>;
+  replacePreferences(
+    ownerId: string,
+    settings: Array<[string, number]>,
+  ): Promise<OperationPreferences[]>;
+  allowedDecimals(ownerId: string | null, symbol: string): Promise<number>;
+}

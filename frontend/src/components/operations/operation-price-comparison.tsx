@@ -3,6 +3,8 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 export function OperationPriceComparison({
   purchasePrice,
   currentPrice,
+  difference,
+  percent,
   purchaseLabel,
   currentLabel,
   changeLabel,
@@ -11,6 +13,8 @@ export function OperationPriceComparison({
 }: {
   purchasePrice: number;
   currentPrice: number | null | undefined;
+  difference: number;
+  percent: number;
   purchaseLabel: string;
   currentLabel: string;
   changeLabel: string;
@@ -21,8 +25,6 @@ export function OperationPriceComparison({
     return <span className="text-muted-foreground">—</span>;
   }
 
-  const difference = currentPrice - purchasePrice;
-  const percent = (difference / purchasePrice) * 100;
   const positive = difference >= 0;
   const highestPrice = Math.max(purchasePrice, currentPrice);
   const signedPercent = `${percent > 0 ? '+' : ''}${percent.toLocaleString(locale, {

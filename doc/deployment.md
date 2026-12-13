@@ -84,6 +84,27 @@ The script:
 5. Installs production dependencies, restarts Passenger, and checks `/api/health`
    and a client-side route over HTTPS.
 
+The global API limit and stricter per-route limits (including five login
+requests per minute per client IP) are stored as atomic counters in
+`rate_limit_buckets`. This PostgreSQL-backed store is shared across Passenger
+workers and survives restarts; a scheduled cleanup removes expired keys.
+Production deployment applies its schema migration before restarting the app.
+
+Tracked-asset trends use hourly quote snapshots in `asset_quote_history`, with
+30-day retention. The dashboard refreshes its cached quote and trend view over
+HTTP once a minute; prices themselves are refreshed by the backend scheduler
+hourly or on a user's manual refresh. WebSockets are intentionally not used
+until the market-data source provides a genuinely live feed.
+
+External integrations are managed in Administration → Users API. Supported
+scopes are `assets:read`, `portfolio:read`, `operations:read`, and
+`operations:write`.
+Integrations authenticate at `/api/ext/auth/token`, rotate refresh tokens at
+`/api/ext/auth/refresh`, and use Bearer tokens for `/api/ext/assets`,
+`/api/ext/assets/prices`, `/api/ext/portfolio/summary`, and
+`/api/ext/operations`. The deployment migration creates the integration and
+token tables; client secrets are shown once and must be stored by the integrator.
+
 No deploy was run while preparing this configuration. There is no automatic
 rollback; retain the encrypted backups and verify a recovery procedure before
 relying on them. The original Serv00 placeholder `public/index.html` is moved

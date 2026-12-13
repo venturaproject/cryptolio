@@ -1,0 +1,70 @@
+import { IsIn, IsObject, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+
+export class CreateOperationDto {
+  @IsString()
+  @MaxLength(40)
+  type!: string;
+
+  @IsString()
+  @Matches(/^[A-Za-z0-9]{2,12}$/)
+  symbol!: string;
+
+  @IsString()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  date!: string;
+
+  @IsString()
+  @Matches(/^\d+(?:\.\d+)?$/)
+  quantity!: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(?:\.\d{1,6})?$/)
+  feeEur?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+export class UpdateOperationDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  type?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(?:\.\d+)?$/)
+  quantity?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(?:\.\d{1,6})?$/)
+  feeEur?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  notes?: string;
+}
+
+export class OperationTypeDto {
+  @IsString()
+  @MaxLength(80)
+  name!: string;
+
+  @IsIn(['BUY', 'SELL'])
+  effect!: 'BUY' | 'SELL';
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^#[0-9a-fA-F]{6}$/)
+  color?: string | null;
+}
+
+export class AssetPreferencesDto {
+  @IsObject()
+  settings!: Record<string, unknown>;
+}

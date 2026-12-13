@@ -6,10 +6,11 @@ import type { DateRange } from 'react-day-picker';
 import { Button } from '../ui/button';
 import { Calendar } from '../ui/calendar';
 import { useI18n } from '../../i18n/context';
+import { SearchableMultiSelect } from './searchable-multi-select';
 
 export type OperationFilterValues = {
-  type: string;
-  symbol: string;
+  types: string[];
+  symbols: string[];
   dateFrom: string;
   dateTo: string;
 };
@@ -25,13 +26,17 @@ export function OperationFilters({
   onClear,
 }: {
   values: OperationFilterValues;
-  types: { code: string; name: string }[];
+  types: { code: string; name: string; effect: string }[];
   symbols: string[];
   onChange: (values: OperationFilterValues) => void;
   onClear: () => void;
 }) {
   const { t, language } = useI18n();
-  const activeCount = Object.values(values).filter(Boolean).length;
+  const activeCount =
+    Number(values.types.length > 0) +
+    Number(values.symbols.length > 0) +
+    Number(Boolean(values.dateFrom)) +
+    Number(Boolean(values.dateTo));
   const locale = language === 'en' ? enUS : es;
   const dateRange: DateRange | undefined =
     values.dateFrom || values.dateTo
@@ -94,40 +99,38 @@ export function OperationFilters({
           )}
         </div>
         <div className="space-y-4">
-          <label className="block space-y-1.5">
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">
               {t('operationsFilter.type')}
             </span>
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={values.type}
-              onChange={(event) => onChange({ ...values, type: event.target.value })}
-            >
-              <option value="">{t('operationsFilter.allTypes')}</option>
-              {types.map((type) => (
-                <option key={type.code} value={type.code}>
-                  {type.name}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block space-y-1.5">
+            <SearchableMultiSelect
+              options={[
+                ...new Map(
+                  types.map(({ name, effect }) => [effect, { value: effect, label: name }]),
+                ).values(),
+              ]}
+              selected={values.types}
+              onChange={(selected) => onChange({ ...values, types: selected })}
+              placeholder={t('operationsFilter.allTypes')}
+              searchPlaceholder={t('operationsFilter.searchTypes')}
+              emptyMessage={t('operationsFilter.noResults')}
+              selectedCountLabel={t('operationsFilter.selected')}
+            />
+          </div>
+          <div className="block space-y-1.5">
             <span className="text-xs font-medium text-muted-foreground">
               {t('operationsFilter.asset')}
             </span>
-            <select
-              className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm"
-              value={values.symbol}
-              onChange={(event) => onChange({ ...values, symbol: event.target.value })}
-            >
-              <option value="">{t('operationsFilter.allAssets')}</option>
-              {symbols.map((symbol) => (
-                <option key={symbol} value={symbol}>
-                  {symbol}
-                </option>
-              ))}
-            </select>
-          </label>
+            <SearchableMultiSelect
+              options={symbols.map((symbol) => ({ value: symbol, label: symbol }))}
+              selected={values.symbols}
+              onChange={(selected) => onChange({ ...values, symbols: selected })}
+              placeholder={t('operationsFilter.allAssets')}
+              searchPlaceholder={t('operationsFilter.searchAssets')}
+              emptyMessage={t('operationsFilter.noResults')}
+              selectedCountLabel={t('operationsFilter.selected')}
+            />
+          </div>
           <div className="space-y-2">
             <span className="block text-xs font-medium text-muted-foreground">
               {t('operationsFilter.date')}

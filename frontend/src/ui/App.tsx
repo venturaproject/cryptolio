@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { toast } from 'sonner';
 import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom';
 import {
   ArrowDownLeft,
@@ -56,6 +57,7 @@ import {
 import { StatCard } from '../components/dashboard/stat-card';
 import { OperationVolumeChart } from '../components/dashboard/operation-volume-chart';
 import { FeaturedNewsCard } from '../components/dashboard/featured-news-card';
+import { QuoteTrend } from '../components/dashboard/quote-trend';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
 import {
   Table,
@@ -107,6 +109,7 @@ import {
   DialogTitle,
 } from '../components/ui/dialog';
 import { Badge } from '../components/ui/badge';
+import { ConfirmActionDialog } from '../components/ui/confirm-action-dialog';
 
 type Operation = {
   id: string;
@@ -134,6 +137,31 @@ type Prices = {
   updatedAt: string | null;
   unavailable?: boolean;
 };
+type PortfolioSummary = {
+  holdings: Array<{
+    symbol: string;
+    quantity: number;
+    invested: number;
+    averageCost: number;
+    currentValue: number | null;
+    gain: number | null;
+    averageCostDifference: number | null;
+    averageCostChangePercent: number | null;
+    compositionAmount: number;
+    compositionPercent: number;
+  }>;
+  value: number;
+  invested: number;
+  change: number;
+  changePercent: number;
+  operationPriceChanges: Record<
+    string,
+    { purchasePrice: number; currentPrice: number; difference: number; percent: number }
+  >;
+  operationTotals: Record<string, number>;
+  monthlyActivity: Array<{ key: string; buys: number; sells: number }>;
+};
+type QuotePoint = { capturedAt: string; priceEur: number };
 type UserInfo = {
   id: string;
   name: string;
@@ -145,6 +173,16 @@ type UserInfo = {
 const currency = new Intl.NumberFormat('es-ES', { style: 'currency', currency: 'EUR' });
 const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
 const defaults = ['BTC', 'ETH', 'DOGE', 'SOL'];
+const portfolioCompositionColors = [
+  '#6366f1',
+  '#14b8a6',
+  '#f59e0b',
+  '#ec4899',
+  '#06b6d4',
+  '#8b5cf6',
+  '#84cc16',
+  '#f97316',
+];
 
 function routeFromPath(pathname: string) {
   if (pathname === '/operations/new') return { nav: 'operations', create: true };
@@ -201,9 +239,13 @@ export default function App() {
 
 function AppContent() {
   const { t, language, setLanguage } = useI18n();
+  const queryClient = useQueryClient();
   const location = useLocation();
   const navigate = useNavigate();
   const [operations, setOperations] = useState<Operation[]>([]);
+  const [deleteOperationTarget, setDeleteOperationTarget] = useState<string | null>(null);
+  const [deleteSelectedOpen, setDeleteSelectedOpen] = useState(false);
+  const [deletePending, setDeletePending] = useState(false);
   const [coinCatalog, setCoinCatalog] = useState<CryptoAssetOption[]>([]);
   const [trackedSymbols, setTrackedSymbols] = useState<string[]>(() => {
     try {
@@ -232,6 +274,7 @@ function AppContent() {
     color: '#16a34a',
   });
   const [prices, setPrices] = useState<Prices>({ prices: {}, updatedAt: null });
+  const [quoteHistory, setQuoteHistory] = useState<Record<string, QuotePoint[]>>({});
   const [user, setUser] = useState<UserInfo | null>(null);
   const [authenticated, setAuthenticated] = useState(false);
   const [checkingSession, setCheckingSession] = useState(true);
@@ -247,8 +290,8 @@ function AppContent() {
   );
   const [operationSearch, setOperationSearch] = useState('');
   const [operationFilters, setOperationFilters] = useState<OperationFilterValues>({
-    type: '',
-    symbol: '',
+    types: [],
+    symbols: [],
     dateFrom: '',
     dateTo: '',
   });
@@ -306,6 +349,16 @@ function AppContent() {
       return (await response.json()) as { price: number };
     },
   });
+  const portfolioSummaryQuery = useQuery({
+    queryKey: ['portfolio', 'summary'],
+    enabled: authenticated,
+    refetchInterval: 60_000,
+    queryFn: async () => {
+      const response = await fetch('/api/portfolio/summary');
+      if (!response.ok) throw new Error('PORTFOLIO_SUMMARY_UNAVAILABLE');
+      return (await response.json()) as PortfolioSummary;
+    },
+  });
   const displayedUnitPrice = editingOperation
     ? form.unitPriceEur
     : operationQuoteQuery.data?.price == null
@@ -340,6 +393,20 @@ function AppContent() {
           : await fetch(`/api/prices?symbols=${symbols.join(',')}`);
         if (!response.ok) throw Error();
         setPrices(await response.json());
+        const historySymbols = trackedSymbols.slice(0, 6);
+        if (historySymbols.length) {
+          const historyParams = new URLSearchParams({ symbols: historySymbols.join(',') });
+          const historyResponse = await fetch(`/api/prices/history?${historyParams}`);
+          if (historyResponse.ok) {
+            const payload = (await historyResponse.json()) as {
+              history: Record<string, QuotePoint[]>;
+            };
+            setQuoteHistory(payload.history);
+          }
+        } else {
+          setQuoteHistory({});
+        }
+        void queryClient.invalidateQueries({ queryKey: ['portfolio', 'summary'] });
         setError('');
       } catch {
         setError(t('common.unknownError'));
@@ -347,8 +414,34 @@ function AppContent() {
         if (refreshQuotes) setPricesRefreshing(false);
       }
     },
-    [trackedSymbols, t],
+    [queryClient, trackedSymbols, t],
   );
+  const refreshWatchlist = useCallback(async () => {
+    const symbols = [...new Set([...trackedSymbols, ...operations.map(({ symbol }) => symbol)])]
+      .slice(0, 50)
+      .map((symbol) => symbol.toUpperCase());
+    const historySymbols = trackedSymbols.slice(0, 6);
+    if (!symbols.length) return;
+    try {
+      const [priceResponse, historyResponse] = await Promise.all([
+        fetch(`/api/prices?symbols=${symbols.join(',')}`),
+        historySymbols.length
+          ? fetch(
+              `/api/prices/history?${new URLSearchParams({ symbols: historySymbols.join(',') })}`,
+            )
+          : Promise.resolve(null),
+      ]);
+      if (priceResponse.ok) setPrices(await priceResponse.json());
+      if (historyResponse?.ok) {
+        const payload = (await historyResponse.json()) as {
+          history: Record<string, QuotePoint[]>;
+        };
+        setQuoteHistory(payload.history);
+      }
+    } catch {
+      // Keep the last successfully loaded prices and trend while offline.
+    }
+  }, [operations, trackedSymbols]);
   useEffect(() => {
     fetch('/api/v1/auth/me')
       .then(async (response) => {
@@ -388,6 +481,11 @@ function AppContent() {
     const interval = window.setInterval(refreshUnread, 60_000);
     return () => window.clearInterval(interval);
   }, [authenticated]);
+  useEffect(() => {
+    if (!authenticated) return;
+    const interval = window.setInterval(() => void refreshWatchlist(), 60_000);
+    return () => window.clearInterval(interval);
+  }, [authenticated, refreshWatchlist]);
   useEffect(() => {
     const updateTracked = (event: Event) => {
       const symbols = (event as CustomEvent<string[]>).detail;
@@ -477,79 +575,25 @@ function AppContent() {
     setCreatingOperation(false);
     setEditingOperation(null);
   }, [location.pathname, navigate, operations]);
-  const operationEffects = useMemo(
-    () => new Map(operationTypes.map((type) => [type.code, type.effect])),
-    [operationTypes],
-  );
-  const holdings = useMemo(() => {
-    const result: Record<string, { quantity: number; invested: number }> = {};
-    for (const op of operations) {
-      const h = (result[op.symbol] ??= { quantity: 0, invested: 0 });
-      const qty = Number(op.quantity),
-        cost = qty * Number(op.unitPriceEur) + Number(op.feeEur);
-      const effect = operationEffects.get(op.type) ?? (op.type === 'BUY' ? 'BUY' : 'SELL');
-      h.quantity += effect === 'BUY' ? qty : -qty;
-      h.invested += effect === 'BUY' ? cost : -qty * Number(op.unitPriceEur);
-    }
-    return Object.entries(result).filter(([, h]) => h.quantity > 1e-10);
-  }, [operations, operationEffects]);
-  const operationsByMonth = useMemo(() => {
-    const now = new Date();
-    const months = Array.from({ length: 6 }, (_, index) => {
-      const month = new Date(now.getFullYear(), now.getMonth() - 5 + index, 1);
-      return {
-        key: `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`,
-        label: month.toLocaleDateString(language === 'es' ? 'es-ES' : 'en-US', {
-          month: 'short',
-        }),
-        buys: 0,
-        sells: 0,
-      };
-    });
-    const monthIndex = new Map(months.map((month) => [month.key, month]));
-    for (const operation of operations) {
-      const month = monthIndex.get(operation.date.slice(0, 7));
-      if (!month) continue;
-      const amount =
-        Number(operation.quantity) * Number(operation.unitPriceEur) + Number(operation.feeEur);
-      const effect =
-        operationEffects.get(operation.type) ?? (operation.type === 'BUY' ? 'BUY' : 'SELL');
-      if (effect === 'BUY') month.buys += amount;
-      else month.sells += amount;
-    }
-    return months;
-  }, [operations, operationEffects, language]);
-  const value = holdings.reduce(
-    (sum, [symbol, holding]) => sum + holding.quantity * (prices.prices[symbol] ?? 0),
-    0,
-  );
-  const invested = holdings.reduce((sum, [, holding]) => sum + holding.invested, 0);
-  const portfolioChange = value - invested;
-  const portfolioChangePercent = invested ? (portfolioChange / Math.abs(invested)) * 100 : 0;
+  const portfolio = portfolioSummaryQuery.data;
+  const holdings = portfolio?.holdings ?? [];
+  const holdingsBySymbol = new Map(holdings.map((holding) => [holding.symbol, holding]));
+  const operationsByMonth =
+    portfolio?.monthlyActivity.map((month) => ({
+      ...month,
+      label: new Date(`${month.key}-01T12:00:00`).toLocaleDateString(
+        language === 'es' ? 'es-ES' : 'en-US',
+        { month: 'short' },
+      ),
+    })) ?? [];
+  const value = portfolio?.value ?? 0;
+  const invested = portfolio?.invested ?? 0;
+  const portfolioChange = portfolio?.change ?? 0;
+  const portfolioChangePercent = portfolio?.changePercent ?? 0;
   const assetName = (symbol: string) =>
     coinCatalog.find((coin) => coin.symbol === symbol)?.name ?? symbol;
   const assetLogo = (symbol: string) =>
     coinCatalog.find((coin) => coin.symbol === symbol)?.imageUrl;
-  const compositionColors = [
-    '#6366f1',
-    '#14b8a6',
-    '#f59e0b',
-    '#ec4899',
-    '#06b6d4',
-    '#8b5cf6',
-    '#84cc16',
-    '#f97316',
-  ];
-  const portfolioComposition = holdings.map(([symbol, holding], index) => ({
-    symbol,
-    amount: Math.max(
-      0,
-      prices.prices[symbol] == null ? holding.invested : holding.quantity * prices.prices[symbol]!,
-    ),
-    color: compositionColors[index % compositionColors.length],
-  }));
-  const compositionTotal = portfolioComposition.reduce((sum, item) => sum + item.amount, 0);
-
   async function save(e: React.FormEvent) {
     e.preventDefault();
     if (creatingOperation && !operationQuoteQuery.data) {
@@ -663,24 +707,38 @@ function AppContent() {
     navigate('/operations');
   }
   async function remove(id: string) {
-    if (confirm(t('dashboard.confirmDelete'))) {
-      await fetch(`/api/operations/${id}`, { method: 'DELETE' });
+    setDeletePending(true);
+    try {
+      const response = await fetch(`/api/operations/${id}`, { method: 'DELETE' });
+      if (!response.ok) throw new Error(t('dashboard.deleteOperationError'));
       await load();
+      toast.success(t('dashboard.operationDeleted'));
+      setDeleteOperationTarget(null);
+    } catch {
+      toast.error(t('dashboard.deleteOperationError'));
+    } finally {
+      setDeletePending(false);
     }
   }
   async function removeSelectedOperations() {
     const selected = operations.filter((operation) => operationRowSelection[operation.id]);
-    if (
-      !selected.length ||
-      !confirm(t('dashboard.confirmDeleteSelected', { count: selected.length }))
-    )
-      return;
-    const responses = await Promise.all(
-      selected.map((operation) => fetch(`/api/operations/${operation.id}`, { method: 'DELETE' })),
-    );
-    if (responses.some((response) => !response.ok)) setError(t('dashboard.deleteSelectedError'));
-    setOperationRowSelection({});
-    await load();
+    if (!selected.length) return;
+    setDeletePending(true);
+    try {
+      const responses = await Promise.all(
+        selected.map((operation) => fetch(`/api/operations/${operation.id}`, { method: 'DELETE' })),
+      );
+      if (responses.some((response) => !response.ok))
+        throw new Error(t('dashboard.deleteSelectedError'));
+      toast.success(t('dashboard.operationsDeleted', { count: selected.length }));
+      setDeleteSelectedOpen(false);
+      setOperationRowSelection({});
+      await load();
+    } catch {
+      toast.error(t('dashboard.deleteSelectedError'));
+    } finally {
+      setDeletePending(false);
+    }
   }
   function exportSelectedOperations() {
     const selected = operations.filter((operation) => operationRowSelection[operation.id]);
@@ -710,8 +768,11 @@ function AppContent() {
     () =>
       operations.filter(
         (op) =>
-          (!operationFilters.type || op.type === operationFilters.type) &&
-          (!operationFilters.symbol || op.symbol === operationFilters.symbol) &&
+          (!operationFilters.types.length ||
+            operationFilters.types.includes(
+              operationTypes.find((type) => type.code === op.type)?.effect ?? op.type,
+            )) &&
+          (!operationFilters.symbols.length || operationFilters.symbols.includes(op.symbol)) &&
           (!operationFilters.dateFrom || op.date >= operationFilters.dateFrom) &&
           (!operationFilters.dateTo || op.date <= operationFilters.dateTo) &&
           `${op.symbol} ${op.type} ${operationTypes.find((type) => type.code === op.type)?.name ?? ''} ${op.notes}`
@@ -768,23 +829,20 @@ function AppContent() {
       sortable('unitPriceEur', t('dashboard.unitPrice'), (operation) =>
         Number(operation.unitPriceEur),
       ),
-      sortable('marketChange', t('dashboard.operationChange'), (operation) => {
-        if (operationEffects.get(operation.type) !== 'BUY') return Number.NEGATIVE_INFINITY;
-        const currentPrice = prices.prices[operation.symbol];
-        const purchasePrice = Number(operation.unitPriceEur);
-        return currentPrice == null || purchasePrice <= 0
-          ? Number.NEGATIVE_INFINITY
-          : ((currentPrice - purchasePrice) / purchasePrice) * 100;
-      }),
+      sortable(
+        'marketChange',
+        t('dashboard.operationChange'),
+        (operation) =>
+          portfolio?.operationPriceChanges[operation.id]?.percent ?? Number.NEGATIVE_INFINITY,
+      ),
       sortable(
         'total',
         t('dashboard.total'),
-        (operation) =>
-          Number(operation.quantity) * Number(operation.unitPriceEur) + Number(operation.feeEur),
+        (operation) => portfolio?.operationTotals[operation.id] ?? Number.NEGATIVE_INFINITY,
       ),
       { id: 'actions', enableSorting: false, header: '' },
     ];
-  }, [operationEffects, prices, t]);
+  }, [portfolio, t]);
   // TanStack Table's stateful API is intentionally used outside React Compiler memoization.
   // oxlint-disable-next-line react(incompatible-library)
   const operationsTable = useReactTable({
@@ -1266,10 +1324,16 @@ function AppContent() {
                                   : currency.format(currentOperationPrice)}
                               </p>
                             </div>
-                            {Number(displayedUnitPrice) > 0 && (
+                            {Number(displayedUnitPrice) > 0 && currentOperationPrice != null && (
                               <OperationPriceComparison
                                 purchasePrice={Number(displayedUnitPrice)}
                                 currentPrice={currentOperationPrice}
+                                difference={currentOperationPrice - Number(displayedUnitPrice)}
+                                percent={
+                                  ((currentOperationPrice - Number(displayedUnitPrice)) /
+                                    Number(displayedUnitPrice)) *
+                                  100
+                                }
                                 purchaseLabel={t('operation.purchasePrice')}
                                 currentLabel={t('operation.currentQuote')}
                                 changeLabel={t('operation.priceChange')}
@@ -1480,10 +1544,9 @@ function AppContent() {
                         <CardContent>
                           {holdings.length ? (
                             <div className="space-y-5">
-                              {holdings.map(([symbol], index) => {
-                                const item = portfolioComposition[index];
-                                const share =
-                                  compositionTotal > 0 ? (item.amount / compositionTotal) * 100 : 0;
+                              {holdings.map((holding, index) => {
+                                const { symbol } = holding;
+                                const share = holding.compositionPercent;
                                 return (
                                   <div key={symbol} className="space-y-2">
                                     <div className="flex items-center justify-between gap-3 text-sm">
@@ -1508,7 +1571,9 @@ function AppContent() {
                                       </span>
                                       <span className="shrink-0 text-right tabular-nums">
                                         <span className="font-medium">
-                                          {item.amount ? currency.format(item.amount) : '—'}
+                                          {holding.compositionAmount
+                                            ? currency.format(holding.compositionAmount)
+                                            : '—'}
                                         </span>
                                         <span className="ml-2 text-xs text-muted-foreground">
                                           {share.toLocaleString(
@@ -1531,7 +1596,10 @@ function AppContent() {
                                         className="h-full rounded-full transition-[width]"
                                         style={{
                                           width: `${Math.min(share, 100)}%`,
-                                          backgroundColor: item.color,
+                                          backgroundColor:
+                                            portfolioCompositionColors[
+                                              index % portfolioCompositionColors.length
+                                            ],
                                         }}
                                       />
                                     </div>
@@ -1573,35 +1641,69 @@ function AppContent() {
                         </CardHeader>
                         <CardContent className="space-y-1">
                           {trackedSymbols.length ? (
-                            trackedSymbols.slice(0, 6).map((symbol) => (
-                              <div
-                                className="flex items-center gap-3 rounded-md px-2 py-2.5 hover:bg-muted/50"
-                                key={symbol}
-                              >
-                                {assetLogo(symbol) ? (
-                                  <img
-                                    src={assetLogo(symbol)!}
-                                    alt=""
-                                    className="size-8 rounded-full"
-                                  />
-                                ) : (
-                                  <span className={`coin-mark small ${symbol.toLowerCase()}`}>
-                                    {symbol.slice(0, 1)}
-                                  </span>
-                                )}
-                                <div className="min-w-0 flex-1">
-                                  <p className="truncate text-sm font-semibold">
-                                    {assetName(symbol)}
-                                  </p>
-                                  <p className="text-xs text-muted-foreground">{symbol}</p>
-                                </div>
-                                <strong className="text-sm">
-                                  {prices.prices[symbol] == null
-                                    ? '—'
-                                    : currency.format(prices.prices[symbol]!)}
-                                </strong>
+                            <>
+                              <div className="flex items-center gap-2 px-2 pb-1 text-[9px] font-medium uppercase tracking-wide text-muted-foreground sm:gap-3">
+                                <span className="min-w-0 flex-1" />
+                                <span
+                                  className="w-36 shrink-0 text-left"
+                                  style={{ textAlign: 'left' }}
+                                >
+                                  {t('dashboard.trend24h')}
+                                </span>
+                                <span className="shrink-0 text-right">
+                                  {t('dashboard.marketPrice')}
+                                </span>
                               </div>
-                            ))
+                              {trackedSymbols.slice(0, 6).map((symbol) => (
+                                <div
+                                  className="flex items-center gap-2 rounded-md px-2 py-2.5 hover:bg-muted/50 sm:gap-3"
+                                  key={symbol}
+                                >
+                                  <div className="flex min-w-0 flex-1 items-center gap-3">
+                                    {assetLogo(symbol) ? (
+                                      <img
+                                        src={assetLogo(symbol)!}
+                                        alt=""
+                                        className="size-8 shrink-0 rounded-full"
+                                      />
+                                    ) : (
+                                      <span
+                                        className={`coin-mark small shrink-0 ${symbol.toLowerCase()}`}
+                                      >
+                                        {symbol.slice(0, 1)}
+                                      </span>
+                                    )}
+                                    <div className="min-w-0">
+                                      <p className="truncate text-sm font-semibold">
+                                        {assetName(symbol)}
+                                      </p>
+                                      <p className="text-xs text-muted-foreground">{symbol}</p>
+                                    </div>
+                                  </div>
+                                  <div
+                                    className="w-36 shrink-0 text-left"
+                                    style={{ textAlign: 'left' }}
+                                  >
+                                    <QuoteTrend
+                                      points={quoteHistory[symbol] ?? []}
+                                      locale={language === 'es' ? 'es-ES' : 'en-US'}
+                                      collectingLabel={t('dashboard.trendCollecting')}
+                                      trendLabel={t('dashboard.trend24h')}
+                                      directionLabels={{
+                                        up: t('dashboard.trendUp'),
+                                        down: t('dashboard.trendDown'),
+                                        flat: t('dashboard.trendStable'),
+                                      }}
+                                    />
+                                  </div>
+                                  <strong className="shrink-0 whitespace-nowrap text-right text-sm tabular-nums">
+                                    {prices.prices[symbol] == null
+                                      ? '—'
+                                      : currency.format(prices.prices[symbol]!)}
+                                  </strong>
+                                </div>
+                              ))}
+                            </>
                           ) : (
                             <div className="py-8 text-center text-sm text-muted-foreground">
                               {t('dashboard.watchlistEmpty')}
@@ -1714,12 +1816,9 @@ function AppContent() {
                               </TableHeader>
                               <TableBody>
                                 {trackedSymbols.map((symbol) => {
-                                  const holding = holdings.find(([asset]) => asset === symbol)?.[1];
+                                  const holding = holdingsBySymbol.get(symbol);
                                   const quote = prices.prices[symbol];
-                                  const estimatedGain =
-                                    holding && quote != null
-                                      ? holding.quantity * quote - holding.invested
-                                      : null;
+                                  const estimatedGain = holding?.gain ?? null;
                                   return (
                                     <TableRow key={symbol}>
                                       <TableCell>
@@ -1752,11 +1851,13 @@ function AppContent() {
                                         {holding ? quantityFmt.format(holding.quantity) : '—'}
                                       </TableCell>
                                       <TableCell className="whitespace-nowrap">
-                                        {holding && quote != null ? (
+                                        {holding && quote != null && estimatedGain !== null ? (
                                           <div className="flex min-w-0 items-center gap-3">
                                             <OperationPriceComparison
-                                              purchasePrice={holding.invested / holding.quantity}
+                                              purchasePrice={holding.averageCost}
                                               currentPrice={quote}
+                                              difference={holding.averageCostDifference ?? 0}
+                                              percent={holding.averageCostChangePercent ?? 0}
                                               purchaseLabel={t('operation.averageCost')}
                                               currentLabel={t('operation.currentQuote')}
                                               changeLabel={t('dashboard.estimatedGain')}
@@ -1765,13 +1866,13 @@ function AppContent() {
                                             />
                                             <p
                                               className={`whitespace-nowrap text-xs font-medium tabular-nums ${
-                                                estimatedGain! >= 0
+                                                estimatedGain >= 0
                                                   ? 'text-emerald-600 dark:text-emerald-400'
                                                   : 'text-rose-600 dark:text-rose-400'
                                               }`}
                                             >
-                                              {estimatedGain! > 0 ? '+' : ''}
-                                              {currency.format(estimatedGain!)}
+                                              {estimatedGain > 0 ? '+' : ''}
+                                              {currency.format(estimatedGain)}
                                             </p>
                                           </div>
                                         ) : (
@@ -1780,7 +1881,7 @@ function AppContent() {
                                       </TableCell>
                                       <TableCell className="text-right font-semibold">
                                         {holding && quote != null
-                                          ? currency.format(holding.quantity * quote)
+                                          ? currency.format(holding.currentValue ?? 0)
                                           : '—'}
                                       </TableCell>
                                     </TableRow>
@@ -1815,13 +1916,11 @@ function AppContent() {
                       <CardContent>
                         {holdings.length ? (
                           <div className="grid gap-x-8 sm:grid-cols-2">
-                            {holdings.map(([symbol, h], index) => {
-                              const item = portfolioComposition[index];
-                              const share =
-                                compositionTotal > 0 ? (item.amount / compositionTotal) * 100 : 0;
-                              const quote = prices.prices[symbol];
-                              const marketValue = quote == null ? null : h.quantity * quote;
-                              const gain = marketValue == null ? null : marketValue - h.invested;
+                            {holdings.map((holding, index) => {
+                              const { symbol } = holding;
+                              const share = holding.compositionPercent;
+                              const marketValue = holding.currentValue;
+                              const gain = holding.gain;
                               return (
                                 <div
                                   className="min-w-0 space-y-2 border-b py-3 text-sm"
@@ -1842,7 +1941,7 @@ function AppContent() {
                                     <div className="min-w-0 flex-1">
                                       <b>{assetName(symbol)}</b>
                                       <p className="text-xs text-muted-foreground">
-                                        {quantityFmt.format(h.quantity)} {symbol}
+                                        {quantityFmt.format(holding.quantity)} {symbol}
                                       </p>
                                     </div>
                                     <div className="text-right">
@@ -1872,7 +1971,10 @@ function AppContent() {
                                       className="h-full rounded-full"
                                       style={{
                                         width: `${Math.min(share, 100)}%`,
-                                        backgroundColor: item.color,
+                                        backgroundColor:
+                                          portfolioCompositionColors[
+                                            index % portfolioCompositionColors.length
+                                          ],
                                       }}
                                     />
                                   </div>
@@ -1988,7 +2090,12 @@ function AppContent() {
                             operationsTable.setPageIndex(0);
                           }}
                           onClear={() => {
-                            setOperationFilters({ type: '', symbol: '', dateFrom: '', dateTo: '' });
+                            setOperationFilters({
+                              types: [],
+                              symbols: [],
+                              dateFrom: '',
+                              dateTo: '',
+                            });
                             operationsTable.setPageIndex(0);
                           }}
                         />
@@ -2018,7 +2125,7 @@ function AppContent() {
                     >
                       <DropdownMenuItem
                         className="text-destructive focus:text-destructive"
-                        onClick={() => void removeSelectedOperations()}
+                        onClick={() => setDeleteSelectedOpen(true)}
                       >
                         <Trash2 className="mr-2 size-4" />
                         {t('dashboard.deleteSelected')}
@@ -2088,8 +2195,7 @@ function AppContent() {
                                     opType?.effect ?? (op.type === 'BUY' ? 'BUY' : 'SELL');
                                   const badgeColor =
                                     opType?.color ?? (effect === 'BUY' ? '#16a34a' : '#dc2626');
-                                  const currentPrice = prices.prices[op.symbol];
-                                  const unitPrice = Number(op.unitPriceEur);
+                                  const priceChange = portfolio?.operationPriceChanges[op.id];
                                   return (
                                     <TableRow key={id}>
                                       <TableCell>
@@ -2146,12 +2252,14 @@ function AppContent() {
                                         {currency.format(Number(op.unitPriceEur))}
                                       </TableCell>
                                       <TableCell>
-                                        {effect !== 'BUY' ? (
+                                        {!priceChange ? (
                                           <span className="text-muted-foreground">—</span>
                                         ) : (
                                           <OperationPriceComparison
-                                            purchasePrice={unitPrice}
-                                            currentPrice={currentPrice}
+                                            purchasePrice={priceChange.purchasePrice}
+                                            currentPrice={priceChange.currentPrice}
+                                            difference={priceChange.difference}
+                                            percent={priceChange.percent}
                                             purchaseLabel={t('operation.purchasePrice')}
                                             currentLabel={t('operation.currentQuote')}
                                             changeLabel={t('operation.priceChange')}
@@ -2162,10 +2270,7 @@ function AppContent() {
                                       </TableCell>
                                       <TableCell>
                                         <b>
-                                          {currency.format(
-                                            Number(op.quantity) * Number(op.unitPriceEur) +
-                                              Number(op.feeEur),
-                                          )}
+                                          {currency.format(portfolio?.operationTotals[op.id] ?? 0)}
                                         </b>
                                       </TableCell>
                                       <TableCell>
@@ -2182,7 +2287,7 @@ function AppContent() {
                                           </Button>
                                           <button
                                             className="delete"
-                                            onClick={() => void remove(op.id)}
+                                            onClick={() => setDeleteOperationTarget(op.id)}
                                             aria-label={t('dashboard.deleteOperation')}
                                           >
                                             <Trash2 size={15} />
@@ -2220,6 +2325,34 @@ function AppContent() {
         onUnreadChange={setNotificationUnread}
         onClose={() => setNotificationsOpen(false)}
         onSettings={() => navTo('settings', 'profile')}
+      />
+      <ConfirmActionDialog
+        open={deleteOperationTarget !== null}
+        title={t('dashboard.deleteOperation')}
+        description={t('dashboard.confirmDelete')}
+        cancelLabel={t('admin.cancel')}
+        confirmLabel={t('admin.delete')}
+        busy={deletePending}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeleteOperationTarget(null);
+        }}
+        onConfirm={() => {
+          if (deleteOperationTarget) void remove(deleteOperationTarget);
+        }}
+      />
+      <ConfirmActionDialog
+        open={deleteSelectedOpen}
+        title={t('dashboard.deleteSelected')}
+        description={t('dashboard.confirmDeleteSelected', {
+          count: operations.filter((operation) => operationRowSelection[operation.id]).length,
+        })}
+        cancelLabel={t('admin.cancel')}
+        confirmLabel={t('admin.delete')}
+        busy={deletePending}
+        onOpenChange={(open) => {
+          if (!open && !deletePending) setDeleteSelectedOpen(false);
+        }}
+        onConfirm={() => void removeSelectedOperations()}
       />
     </div>
   );

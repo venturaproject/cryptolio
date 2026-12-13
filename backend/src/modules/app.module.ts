@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_GUARD } from '@nestjs/core';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { DataSource } from 'typeorm';
 import { OperationsModule } from './operations.module';
 import { PricesModule } from './prices.module';
 import { Operation } from './operation.entity';
@@ -22,13 +23,26 @@ import { Notification } from './notifications/notification.entity';
 import { PortfolioAlertPreference } from './notifications/portfolio-alert-preference.entity';
 import { NotificationsModule } from './notifications/notifications.module';
 import { HealthController } from './health.controller';
+import { RateLimitBucket } from './rate-limit-bucket.entity';
+import { PostgresThrottlerStorage } from './postgres-throttler-storage';
+import { RateLimitCleanupService } from './rate-limit-cleanup.service';
+import { AssetQuoteHistory } from './asset-quote-history.entity';
+import { PortfolioModule } from './portfolio/portfolio.module';
+import { ApiAccessModule } from './api-access/api-access.module';
+import { ApiClient, ApiClientToken } from './api-access/api-client.entity';
 
 @Module({
   controllers: [HealthController],
   imports: [
     ScheduleModule.forRoot(),
     CqrsModule.forRoot(),
-    ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 120 }]),
+    ThrottlerModule.forRootAsync({
+      inject: [DataSource],
+      useFactory: (dataSource: DataSource) => ({
+        throttlers: [{ name: 'default', ttl: 60_000, limit: 120 }],
+        storage: new PostgresThrottlerStorage(dataSource),
+      }),
+    }),
     TypeOrmModule.forRoot({
       type: 'postgres',
       url: process.env.DATABASE_URL,
@@ -45,18 +59,24 @@ import { HealthController } from './health.controller';
         SystemSetting,
         Notification,
         PortfolioAlertPreference,
+        RateLimitBucket,
+        AssetQuoteHistory,
+        ApiClient,
+        ApiClientToken,
       ],
       synchronize: process.env.NODE_ENV !== 'production',
       retryAttempts: 20,
       retryDelay: 2000,
     }),
     OperationsModule,
+    PortfolioModule,
+    ApiAccessModule,
     PricesModule,
     AuthModule,
     AdminModule,
     NewsModule,
     NotificationsModule,
   ],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }, RateLimitCleanupService],
 })
 export class AppModule {}

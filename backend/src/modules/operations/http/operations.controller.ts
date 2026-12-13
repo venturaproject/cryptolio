@@ -1,0 +1,129 @@
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Delete,
+  Get,
+  NotFoundException,
+  Param,
+  ParseUUIDPipe,
+  Patch,
+  Post,
+  Put,
+  Req,
+  ServiceUnavailableException,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
+import { CommandBus, QueryBus } from '@nestjs/cqrs';
+import { Throttle } from '@nestjs/throttler';
+import type { Request } from 'express';
+import { readSession, SessionGuard } from '../../auth.module';
+import {
+  CreateOperationCommand,
+  CreateOperationTypeCommand,
+  DeleteOperationCommand,
+  GetAssetPreferencesQuery,
+  ListOperationTypesQuery,
+  ListOperationsQuery,
+  SaveAssetPreferencesCommand,
+  UpdateOperationCommand,
+  UpdateOperationTypeCommand,
+} from '../application/operations.messages';
+import { OperationsError } from '../application/operations.error';
+import {
+  AssetPreferencesDto,
+  CreateOperationDto,
+  OperationTypeDto,
+  UpdateOperationDto,
+} from './operations.dto';
+
+@Controller('operations')
+@UseGuards(SessionGuard)
+export class OperationsController {
+  constructor(
+    private readonly commands: CommandBus,
+    private readonly queries: QueryBus,
+  ) {}
+
+  private actor(request: Request) {
+    const session = readSession(request);
+    if (!session) throw new UnauthorizedException();
+    return { id: session.id, isAdmin: session.roles.includes('admin') };
+  }
+
+  private async dispatch<T>(action: Promise<T>): Promise<T> {
+    try {
+      return await action;
+    } catch (error) {
+      if (!(error instanceof OperationsError)) throw error;
+      if (error.statusCode === 404) throw new NotFoundException(error.code);
+      if (error.statusCode === 503) throw new ServiceUnavailableException(error.code);
+      throw new BadRequestException(error.code);
+    }
+  }
+
+  @Get('types')
+  listTypes(@Req() request: Request) {
+    return this.queries.execute(new ListOperationTypesQuery(this.actor(request)));
+  }
+
+  @Get()
+  list(@Req() request: Request) {
+    return this.queries.execute(new ListOperationsQuery(this.actor(request)));
+  }
+
+  @Get('asset-preferences')
+  listAssetPreferences(@Req() request: Request) {
+    return this.queries.execute(new GetAssetPreferencesQuery(this.actor(request)));
+  }
+
+  @Put('asset-preferences')
+  saveAssetPreferences(@Req() request: Request, @Body() body: AssetPreferencesDto) {
+    return this.dispatch(
+      this.commands.execute(new SaveAssetPreferencesCommand(this.actor(request), body.settings)),
+    );
+  }
+
+  @Post('types')
+  createType(@Req() request: Request, @Body() body: OperationTypeDto) {
+    return this.dispatch(
+      this.commands.execute(new CreateOperationTypeCommand(this.actor(request), body)),
+    );
+  }
+
+  @Patch('types/:code')
+  updateType(@Req() request: Request, @Param('code') code: string, @Body() body: OperationTypeDto) {
+    return this.dispatch(
+      this.commands.execute(new UpdateOperationTypeCommand(this.actor(request), code, body)),
+    );
+  }
+
+  @Post()
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  create(@Req() request: Request, @Body() body: CreateOperationDto) {
+    return this.dispatch(
+      this.commands.execute(new CreateOperationCommand(this.actor(request), body)),
+    );
+  }
+
+  @Patch(':id')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  update(
+    @Req() request: Request,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: UpdateOperationDto,
+  ) {
+    return this.dispatch(
+      this.commands.execute(new UpdateOperationCommand(this.actor(request), id, body)),
+    );
+  }
+
+  @Delete(':id')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  remove(@Req() request: Request, @Param('id', new ParseUUIDPipe()) id: string) {
+    return this.dispatch(
+      this.commands.execute(new DeleteOperationCommand(this.actor(request), id)),
+    );
+  }
+}

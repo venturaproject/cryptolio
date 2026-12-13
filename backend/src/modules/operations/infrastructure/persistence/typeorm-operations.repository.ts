@@ -1,0 +1,123 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { randomBytes } from 'node:crypto';
+import { In, Repository } from 'typeorm';
+import { AssetPreference } from '../../../asset-preference.entity';
+import { Operation } from '../../../operation.entity';
+import { OperationType } from '../../../operation-type.entity';
+import type {
+  OperationRecord,
+  OperationTypeRecord,
+} from '../../application/ports/operations.repository';
+import type { OperationsRepository } from '../../application/ports/operations.repository';
+
+const toOperationRecord = (record: Operation): OperationRecord => ({
+  id: record.id,
+  type: record.type,
+  ownerId: record.ownerId,
+  symbol: record.symbol,
+  date: record.date,
+  quantity: record.quantity,
+  unitPriceEur: record.unitPriceEur,
+  priceQuotedAt: record.priceQuotedAt,
+  priceQuoteSource: record.priceQuoteSource,
+  feeEur: record.feeEur,
+  notes: record.notes,
+  createdAt: record.createdAt,
+});
+
+const toOperationTypeRecord = (record: OperationType): OperationTypeRecord => ({
+  code: record.code,
+  name: record.name,
+  effect: record.effect,
+  color: record.color,
+  ownerId: record.ownerId,
+  isDefault: record.isDefault,
+});
+
+@Injectable()
+export class TypeOrmOperationsRepository implements OperationsRepository {
+  constructor(
+    @InjectRepository(Operation) private readonly operations: Repository<Operation>,
+    @InjectRepository(OperationType) private readonly types: Repository<OperationType>,
+    @InjectRepository(AssetPreference)
+    private readonly preferences: Repository<AssetPreference>,
+  ) {}
+
+  async findOperations(ownerId: string, includeAllOwners: boolean) {
+    const records = await this.operations.find({
+      where: includeAllOwners ? {} : { ownerId },
+      order: { date: 'DESC', createdAt: 'DESC' },
+    });
+    return records.map(toOperationRecord);
+  }
+
+  async findOperation(id: string) {
+    const record = await this.operations.findOne({ where: { id } });
+    return record ? toOperationRecord(record) : null;
+  }
+
+  async saveOperation(operation: Partial<OperationRecord>) {
+    return toOperationRecord(await this.operations.save(this.operations.create(operation)));
+  }
+
+  async deleteOperation(id: string) {
+    const result = await this.operations.delete(id);
+    return (result.affected ?? 0) > 0;
+  }
+
+  async findTypes(ownerId: string, includeAllOwners: boolean) {
+    const records = await this.types.find({
+      where: includeAllOwners ? {} : { ownerId },
+      order: { name: 'ASC' },
+    });
+    return records.map(toOperationTypeRecord);
+  }
+
+  async findType(code: string) {
+    const record = await this.types.findOne({ where: { code } });
+    return record ? toOperationTypeRecord(record) : null;
+  }
+
+  async saveType(type: Partial<OperationTypeRecord>) {
+    const entity = this.types.create({
+      ...type,
+      code: type.code ?? randomBytes(5).toString('hex'),
+    });
+    return toOperationTypeRecord(await this.types.save(entity));
+  }
+
+  async findPreferences(ownerId: string) {
+    const records = await this.preferences.find({ where: { ownerId } });
+    return records.map(({ symbol, decimals }) => ({ symbol, decimals }));
+  }
+
+  replacePreferences(ownerId: string, settings: Array<[string, number]>) {
+    return this.preferences.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(AssetPreference);
+      await repository.delete({ ownerId });
+      const records = settings.map(([symbol, decimals]) =>
+        repository.create({
+          code: randomBytes(5).toString('hex'),
+          ownerId,
+          symbol,
+          decimals,
+        }),
+      );
+      const saved = await repository.save(records);
+      return saved.map(({ symbol, decimals }) => ({ symbol, decimals }));
+    });
+  }
+
+  async allowedDecimals(ownerId: string | null, symbol: string) {
+    if (!ownerId) return 0;
+    const records = await this.preferences.find({
+      where: { ownerId, symbol: In([symbol, '*']) },
+    });
+    return (
+      records.find((record) => record.symbol === symbol)?.decimals ??
+      records.find((record) => record.symbol === '*')?.decimals ??
+      0
+    );
+  }
+}

@@ -15,7 +15,9 @@ it is not a penetration-test or compliance certification.
   request and invalidates sessions when the account record changes.
 - Login uses bcrypt, constant-work failures for unknown accounts, an 8-hour
   session (24 hours when “remember me” is selected), and a strict per-IP
-  attempt limit. All API routes also have a global request limit.
+  attempt limit. All API routes also have a global request limit. Both limits
+  use atomic PostgreSQL storage shared by app workers and survive restarts;
+  keys are hashed, and expired buckets are periodically deleted.
 - TOTP-based MFA is enabled by default for all accounts. Accounts must complete
   enrollment before accessing the application. Users can later disable MFA
   from Settings → Account only after verifying a current TOTP code. TOTP seeds
@@ -26,6 +28,14 @@ it is not a penetration-test or compliance certification.
   requires users to enroll their authenticator again.
 - Mutating requests are checked against `Origin` and Fetch Metadata. API
   responses carrying portfolio data use `Cache-Control: no-store`.
+- External API integrations are associated with one Cryptolio owner. Their
+  high-entropy client secret is shown only on creation and persisted as a
+  SHA-256 hash. Bearer and refresh tokens are also stored only as hashes;
+  access tokens expire after 15 minutes and refresh tokens rotate on use.
+  Revoking an integration deletes its tokens. Each token carries only the
+  integration's allowlisted scopes, and every request checks that the owner
+  account remains active. Authenticated external routes reuse the existing
+  owner-scoped CQRS handlers rather than accepting an owner ID from the caller.
 - DTO validation rejects unknown fields. Request body sizes, field lengths,
   numeric ranges, dates, and collection sizes are bounded.
 - Helmet protects API responses; the static frontend sets a restrictive
@@ -40,6 +50,8 @@ it is not a penetration-test or compliance certification.
   cookies.
 - Production database schema synchronization is disabled. Development demo
   records are not seeded in production.
+- Market quote history stores hourly public-price snapshots for up to 30 days;
+  it does not store portfolio transaction data in the history table.
 
 ## Self-managed native production server requirements
 
@@ -61,8 +73,9 @@ it is not a penetration-test or compliance certification.
 6. Bind PostgreSQL to loopback/private interfaces. If it is on another host,
    configure verified TLS with `DATABASE_SSL=true`; the application refuses an
    unencrypted remote PostgreSQL connection.
-7. Keep the application to one backend replica unless the in-memory scheduler
-   and throttling store are replaced with distributed implementations.
+7. Keep one backend replica while scheduled application jobs remain
+   process-local. Rate-limit counters use shared PostgreSQL storage and are
+   safe across multiple workers.
 8. Back up PostgreSQL encrypted, restrict restore access, and test recovery.
 9. Review access logs and security alerts without logging passwords, cookies,
    authorization headers, or financial payloads.

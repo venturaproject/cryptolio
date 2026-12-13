@@ -30,7 +30,7 @@ export class RefreshAssetQuotes {
       await this.quotes.saveMany(
         symbols.flatMap((symbol) => {
           const priceEur = values.get(symbol);
-          return priceEur !== undefined && Number.isFinite(priceEur) && priceEur >= 0
+          return priceEur !== undefined && Number.isFinite(priceEur) && priceEur > 0
             ? [{ symbol, priceEur }]
             : [];
         }),
