@@ -112,8 +112,6 @@ async function bootstrap() {
       request.headers.cookie?.includes('crypto_session=') ||
       request.headers.cookie?.includes('__Host-crypto_session=') ||
       request.headers.cookie?.includes('crypto_mfa_pending=');
-    const hasOAuthConsentCsrf =
-      request.path === '/api/oauth/authorize/decision' && request.method === 'POST';
     let originHost: string | null = null;
     try {
       if (origin) originHost = new URL(origin).host;
@@ -122,7 +120,7 @@ async function bootstrap() {
     }
     if (
       (originHost && originHost !== request.get('host')) ||
-      (hasSessionCookie && !originHost && !hasOAuthConsentCsrf) ||
+      (hasSessionCookie && !originHost) ||
       (fetchSite && fetchSite !== 'same-origin')
     ) {
       return response.status(403).json({ statusCode: 403, message: 'CSRF_ORIGIN_INVALID' });

@@ -7,8 +7,10 @@ designed for MCP-compatible harnesses such as OpenCode and Claude Code.
 
 The server uses OAuth Authorization Code with PKCE (`S256`) and public-client
 registration. The user signs in with their existing Cryptolio account in the
-browser and explicitly approves the requested read scopes. No Cryptolio password
-or integration client secret is given to the MCP client.
+browser and explicitly approves the requested read scopes. The consent view is
+rendered by Cryptolio's React frontend and uses its shared design-system
+components, theme, translations, and favicon. No Cryptolio password or
+integration client secret is given to the MCP client.
 
 Supported scopes:
 

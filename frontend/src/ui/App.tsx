@@ -38,6 +38,7 @@ import './login.css';
 import './action-colors.css';
 import { useI18n } from '../i18n/context';
 import { Currency } from '../domain/currency';
+import McpConsentPage from './McpConsentPage';
 import SettingsPage from './SettingsPage';
 import AdminManagement from './AdminManagement';
 import {
@@ -270,9 +271,14 @@ function CryptoLogo({ symbol, src }: { symbol: string; src?: string | null }) {
 export default function App() {
   return (
     <BrowserRouter>
-      <AppContent />
+      <AppRouter />
     </BrowserRouter>
   );
+}
+
+function AppRouter() {
+  const location = useLocation();
+  return location.pathname === '/oauth/consent' ? <McpConsentPage /> : <AppContent />;
 }
 
 function AppContent() {

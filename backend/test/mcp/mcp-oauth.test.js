@@ -45,7 +45,9 @@ function harness() {
   const tokens = repository();
   const users = {
     findOne: async ({ where }) =>
-      where.id === 'user-1' && where.active === true ? { id: 'user-1' } : null,
+      where.id === 'user-1' && where.active === true
+        ? { id: 'user-1', email: 'user@example.com' }
+        : null,
   };
   const repositories = new Map([
     [McpOAuthClient, clients],
@@ -121,6 +123,49 @@ test('authorization requires registered redirect URI and S256 PKCE', async () =>
   );
   await assert.rejects(
     service.prepareAuthorization(request, { ...base, scope: 'operations:write' }),
+    OAuthError,
+  );
+});
+
+test('consent details are visible only to the authorized user with the CSRF nonce', async () => {
+  const { service } = harness();
+  const client = await service.register({
+    client_name: 'OpenCode',
+    redirect_uris: ['http://127.0.0.1:48920/callback'],
+  });
+  const verifier = randomBytes(32).toString('base64url');
+  const prepared = await service.prepareAuthorization(
+    { protocol: 'https', get: () => 'cryptolio.example' },
+    {
+      client_id: client.client_id,
+      redirect_uri: client.redirect_uris[0],
+      response_type: 'code',
+      state: 'state',
+      code_challenge: digest(verifier),
+      code_challenge_method: 'S256',
+      scope: 'operations:read',
+    },
+  );
+  const pending = await service.createPending(
+    prepared.clientId,
+    'user-1',
+    prepared.redirectUri,
+    prepared.scopes,
+    prepared.state,
+    prepared.challenge,
+  );
+
+  assert.deepEqual(await service.authorizationDetails(pending.id, pending.csrf, 'user-1'), {
+    clientName: 'OpenCode',
+    scopes: ['operations:read'],
+    userEmail: 'user@example.com',
+  });
+  await assert.rejects(
+    service.authorizationDetails(pending.id, `${pending.csrf}wrong`, 'user-1'),
+    OAuthError,
+  );
+  await assert.rejects(
+    service.authorizationDetails(pending.id, pending.csrf, 'other-user'),
     OAuthError,
   );
 });
