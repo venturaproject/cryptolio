@@ -18,8 +18,10 @@ Supported scopes:
 - `assets:read`: read the supported asset catalog and current asset prices.
 
 MCP access tokens are short-lived, opaque Bearer tokens. Refresh tokens rotate
-and can be revoked at the OAuth revocation endpoint. Tokens are stored as hashes.
-MCP clients cannot create, edit, or delete Cryptolio data.
+and can be revoked at the OAuth revocation endpoint. Reusing a rotated refresh
+token revokes the whole token family, including its current access and refresh
+tokens. Tokens are stored as hashes. MCP clients cannot create, edit, or delete
+Cryptolio data.
 
 The MCP response is intentionally narrower than the application API: operation
 notes, user-defined operation type names, record IDs, and owner IDs are omitted.

@@ -32,8 +32,10 @@ export class McpOAuthAuthorization {
 @Index(['accessTokenHash'], { unique: true })
 @Index(['refreshTokenHash'], { unique: true })
 @Index(['userId'])
+@Index(['familyId'])
 export class McpOAuthToken {
   @PrimaryGeneratedColumn('uuid') id!: string;
+  @Column({ name: 'family_id', type: 'uuid' }) familyId!: string;
   @Column({ name: 'client_id', type: 'varchar', length: 80 }) clientId!: string;
   @Column({ name: 'user_id', type: 'uuid' }) userId!: string;
   @Column({ type: 'jsonb' }) scopes!: string[];
@@ -41,5 +43,8 @@ export class McpOAuthToken {
   @Column({ name: 'refresh_token_hash', type: 'varchar', length: 64 }) refreshTokenHash!: string;
   @Column({ name: 'access_expires_at', type: 'timestamptz' }) accessExpiresAt!: Date;
   @Column({ name: 'refresh_expires_at', type: 'timestamptz' }) refreshExpiresAt!: Date;
+  @Column({ name: 'refresh_used_at', type: 'timestamptz', nullable: true })
+  refreshUsedAt!: Date | null;
+  @Column({ name: 'revoked_at', type: 'timestamptz', nullable: true }) revokedAt!: Date | null;
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' }) createdAt!: Date;
 }

@@ -60,6 +60,16 @@ function repository() {
     },
     findOne: async ({ where }) =>
       rows.find((row) => Object.entries(where).every(([key, value]) => row[key] === value)) ?? null,
+    update: async (criteria, changes) => {
+      let affected = 0;
+      for (const row of rows) {
+        if (Object.entries(criteria).every(([key, value]) => row[key] === value)) {
+          Object.assign(row, changes);
+          affected += 1;
+        }
+      }
+      return { affected };
+    },
     delete: async (criteria) => {
       const conditions = Array.isArray(criteria) ? criteria : [criteria];
       for (let index = rows.length - 1; index >= 0; index -= 1) {
@@ -310,7 +320,7 @@ test('consent decisions require the user-bound CSRF nonce and preserve OAuth sta
   assert.equal(denied.searchParams.get('state'), params.state);
 });
 
-test('refresh tokens rotate and revocation immediately invalidates access', async () => {
+test('refresh-token replay revokes the whole token family', async () => {
   const { service, clients, tokens } = harness();
   const client = await service.register({
     redirect_uris: ['http://127.0.0.1:48920/callback'],
@@ -352,7 +362,7 @@ test('refresh tokens rotate and revocation immediately invalidates access', asyn
 
   assert.notEqual(refreshed.access_token, original.access_token);
   assert.notEqual(refreshed.refresh_token, original.refresh_token);
-  assert.equal(tokens.rows.length, 1);
+  assert.equal(tokens.rows.length, 2);
   await assert.rejects(
     service.exchangeRefresh({
       grant_type: 'refresh_token',
@@ -361,6 +371,12 @@ test('refresh tokens rotate and revocation immediately invalidates access', asyn
     }),
     OAuthError,
   );
-  await service.revoke(refreshed.refresh_token);
+  assert.ok(tokens.rows.every((token) => token.revokedAt instanceof Date));
   await assert.rejects(service.authenticate({ header: () => `Bearer ${refreshed.access_token}` }));
+
+  const independent = await service.issue(tokens, client.client_id, 'user-1', ['operations:read']);
+  await service.revoke(independent.refresh_token);
+  await assert.rejects(
+    service.authenticate({ header: () => `Bearer ${independent.access_token}` }),
+  );
 });

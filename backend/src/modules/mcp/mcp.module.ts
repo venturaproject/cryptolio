@@ -15,7 +15,7 @@ import { CqrsModule, QueryBus } from '@nestjs/cqrs';
 import { Throttle } from '@nestjs/throttler';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Request, Response } from 'express';
-import { randomBytes, createHash, timingSafeEqual } from 'node:crypto';
+import { randomBytes, randomUUID, createHash, timingSafeEqual } from 'node:crypto';
 import { DataSource, Repository } from 'typeorm';
 import { z } from 'zod';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
@@ -340,22 +340,38 @@ export class McpOAuthService {
       typeof body.client_id !== 'string'
     )
       throw new OAuthError('invalid_grant');
-    return this.dataSource.transaction(async (manager) => {
+    const outcome = await this.dataSource.transaction(async (manager) => {
       const repo = manager.getRepository(McpOAuthToken);
       const token = await repo.findOne({
         where: { refreshTokenHash: hash(body.refresh_token as string) },
         lock: { mode: 'pessimistic_write' },
       });
       if (!token || token.refreshExpiresAt <= new Date() || token.clientId !== body.client_id)
-        throw new OAuthError('invalid_grant');
-      await repo.delete({ id: token.id });
+        return { error: true as const };
+      if (token.revokedAt) return { error: true as const };
+      if (token.refreshUsedAt) {
+        await repo.update({ familyId: token.familyId }, { revokedAt: new Date() });
+        return { replay: true as const };
+      }
       const user = await manager.getRepository(AppUser).findOne({
         where: { id: token.userId, active: true },
         select: { id: true },
       });
-      if (!user) throw new OAuthError('invalid_grant');
-      return this.issue(repo, token.clientId, user.id, token.scopes, token.refreshExpiresAt);
+      if (!user) return { error: true as const };
+      await repo.update({ id: token.id }, { refreshUsedAt: new Date() });
+      return {
+        result: await this.issue(
+          repo,
+          token.clientId,
+          user.id,
+          token.scopes,
+          token.refreshExpiresAt,
+          token.familyId,
+        ),
+      };
     });
+    if ('replay' in outcome || 'error' in outcome) throw new OAuthError('invalid_grant');
+    return outcome.result;
   }
 
   private async issue(
@@ -364,12 +380,14 @@ export class McpOAuthService {
     userId: string,
     scopes: string[],
     refreshExpiresAt?: Date,
+    familyId: string = randomUUID(),
   ) {
     const accessToken = randomToken(40);
     const refreshToken = randomToken(40);
     const refreshExpiry = refreshExpiresAt ?? new Date(Date.now() + REFRESH_TTL_SECONDS * 1000);
     await repo.save(
       repo.create({
+        familyId,
         clientId,
         userId,
         scopes,
@@ -377,6 +395,8 @@ export class McpOAuthService {
         refreshTokenHash: hash(refreshToken),
         accessExpiresAt: new Date(Date.now() + ACCESS_TTL_SECONDS * 1000),
         refreshExpiresAt: refreshExpiry,
+        refreshUsedAt: null,
+        revokedAt: null,
       }),
     );
     return {
@@ -390,7 +410,10 @@ export class McpOAuthService {
 
   async revoke(tokenValue: string) {
     const tokenHash = hash(tokenValue);
-    await this.tokens.delete([{ accessTokenHash: tokenHash }, { refreshTokenHash: tokenHash }]);
+    const token =
+      (await this.tokens.findOne({ where: { accessTokenHash: tokenHash } })) ??
+      (await this.tokens.findOne({ where: { refreshTokenHash: tokenHash } }));
+    if (token) await this.tokens.update({ familyId: token.familyId }, { revokedAt: new Date() });
   }
 
   async authenticate(request: Request, requiredScope?: string): Promise<OAuthPrincipal> {
@@ -398,9 +421,10 @@ export class McpOAuthService {
     if (!match) throw new UnauthorizedException();
     const token = await this.tokens.findOne({
       where: { accessTokenHash: hash(match[1]) },
-      select: ['id', 'clientId', 'userId', 'scopes', 'accessExpiresAt'],
+      select: ['id', 'clientId', 'userId', 'scopes', 'accessExpiresAt', 'revokedAt'],
     });
-    if (!token || token.accessExpiresAt <= new Date()) throw new UnauthorizedException();
+    if (!token || token.revokedAt || token.accessExpiresAt <= new Date())
+      throw new UnauthorizedException();
     const user = await this.users.findOne({
       where: { id: token.userId, active: true },
       select: { id: true },
