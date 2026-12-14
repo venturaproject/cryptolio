@@ -69,3 +69,6 @@ Operation write fields ending in `Eur` remain EUR-denominated.
 
 The API is rate-limited. Clients should cache asset catalog responses and handle
 `429` and temporary `503` responses with bounded backoff.
+
+OAuth-based MCP access is a separate, user-authorized read-only integration.
+See [mcp.md](mcp.md); MCP clients do not use these API client credentials.

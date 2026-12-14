@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nest build",
-    "test": "npm run build && node --test test/notifications/*.test.js test/operations/*.test.js test/portfolio/*.test.js test/prices/*.test.js test/security/*.test.js",
+    "test": "npm run build && node --test test/notifications/*.test.js test/operations/*.test.js test/portfolio/*.test.js test/prices/*.test.js test/security/*.test.js test/mcp/*.test.js",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "lint": "oxlint src",
@@ -14,6 +14,7 @@
     "architecture:check": "depcruise --config dependency-cruiser.config.cjs ../frontend/src src"
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/cqrs": "^11.0.3",
@@ -31,7 +32,8 @@
     "pg": "^8.13.1",
     "reflect-metadata": "^0.2.2",
     "rxjs": "^7.8.1",
-    "typeorm": "^0.3.31"
+    "typeorm": "^0.3.31",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@nestjs/cli": "^11.0.24",

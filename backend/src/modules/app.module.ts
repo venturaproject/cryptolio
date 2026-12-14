@@ -30,6 +30,8 @@ import { AssetQuoteHistory } from './asset-quote-history.entity';
 import { PortfolioModule } from './portfolio/portfolio.module';
 import { ApiAccessModule } from './api-access/api-access.module';
 import { ApiClient, ApiClientToken } from './api-access/api-client.entity';
+import { McpOAuthAuthorization, McpOAuthClient, McpOAuthToken } from './mcp/mcp-oauth.entity';
+import { McpModule } from './mcp/mcp.module';
 
 @Module({
   controllers: [HealthController],
@@ -63,6 +65,9 @@ import { ApiClient, ApiClientToken } from './api-access/api-client.entity';
         AssetQuoteHistory,
         ApiClient,
         ApiClientToken,
+        McpOAuthClient,
+        McpOAuthAuthorization,
+        McpOAuthToken,
       ],
       synchronize: process.env.NODE_ENV !== 'production',
       retryAttempts: 20,
@@ -71,6 +76,7 @@ import { ApiClient, ApiClientToken } from './api-access/api-client.entity';
     OperationsModule,
     PortfolioModule,
     ApiAccessModule,
+    McpModule,
     PricesModule,
     AuthModule,
     AdminModule,

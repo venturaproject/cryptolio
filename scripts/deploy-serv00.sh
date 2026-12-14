@@ -64,6 +64,7 @@ test "${DATABASE_SSL:-}" = false
 test "${SERV00_PGSQL_TLS_UNSUPPORTED_ACK:-}" = true
 test -n "${AUTH_EMAIL:-}"
 test -n "${AUTH_PASSWORD:-}"
+test "${MCP_PUBLIC_URL:-}" = "https://$DOMAIN"
 test "${COOKIE_SECURE:-}" = true
 test -n "$AUTH_SECRET_VALUE"
 test "${#AUTH_SECRET_VALUE}" -ge 43
@@ -142,6 +143,12 @@ devil www restart "$DOMAIN"
 
 for attempt in $(seq 1 20); do
   if curl --fail --silent --show-error --max-time 8 "https://$DOMAIN/api/health" >/dev/null &&
+    curl --fail --silent --show-error --max-time 8 \
+      "https://$DOMAIN/.well-known/oauth-authorization-server" |
+      grep -Fq "\"authorization_endpoint\":\"https://$DOMAIN/api/oauth/authorize\"" &&
+    curl --fail --silent --show-error --max-time 8 \
+      "https://$DOMAIN/.well-known/oauth-protected-resource/api/mcp" |
+      grep -Fq "\"resource\":\"https://$DOMAIN/api/mcp\"" &&
     curl --fail --silent --show-error --max-time 8 "https://$DOMAIN/settings" |
       grep -qi '<title>Cryptolio</title>'; then
     echo "Deployment smoke checks passed."

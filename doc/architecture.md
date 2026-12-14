@@ -18,6 +18,7 @@ Implementation rules and examples are in
 ```mermaid
 flowchart LR
     Browser[React / Vite]
+    MCP[MCP harness]
     HTTP[NestJS HTTP adapters]
     App[Application use cases]
     Domain[Domain model and ports]
@@ -26,6 +27,7 @@ flowchart LR
     DB[(PostgreSQL)]
     CoinGecko[CoinGecko API]
     Browser --> HTTP --> App --> Domain
+    MCP --> HTTP
     App --> Repo --> DB
     App --> Provider --> CoinGecko
 ```
@@ -40,6 +42,7 @@ flowchart LR
 | `auth` | Sessions and authenticated user |
 | `admin` | Explicitly authorized global administration |
 | `api-access` | User-owned external integrations, scoped bearer tokens, and API-client administration |
+| `mcp` | Remote MCP Streamable HTTP endpoint, OAuth authorization/consent, and user-scoped read tools |
 
 Each module keeps its HTTP adapters, use cases, model/ports, and persistence or
 external-service adapters within its own boundary. Do not add business rules to
@@ -60,6 +63,11 @@ association. The external API supports asset catalog/quote reads, portfolio
 summary, and operation reads and writes; API client secrets and token values
 are never stored in plaintext.
 See [external-api.md](external-api.md) for routes and token usage.
+The MCP adapter is a separate OAuth public-client flow: users authorize it with
+their normal Cryptolio session, while access tokens remain scoped to that user
+and only expose read tools. It reuses the operations query, asset catalog/quote
+queries, and currency presentation service. See [mcp.md](mcp.md) for endpoints,
+scopes, and harness setup.
 
 ## Quote flow
 

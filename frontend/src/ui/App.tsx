@@ -1120,6 +1120,8 @@ function AppContent() {
             avatar: nextUser.avatar ?? localStorage.getItem(`crypto-avatar:${nextUser.id}`),
           });
           setAuthenticated(true);
+          const oauthReturn = new URLSearchParams(window.location.search).get('mcp_oauth_return');
+          if (oauthReturn?.startsWith('/api/oauth/authorize?')) window.location.assign(oauthReturn);
         }}
       />
     );

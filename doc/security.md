@@ -36,6 +36,16 @@ it is not a penetration-test or compliance certification.
   integration's allowlisted scopes, and every request checks that the owner
   account remains active. Authenticated external routes reuse the existing
   owner-scoped CQRS handlers rather than accepting an owner ID from the caller.
+- MCP clients are separate OAuth public clients; they do not reuse API integration
+  secrets or browser session cookies. Authorization Code requires PKCE `S256`,
+  validates registered callback URIs, and obtains consent through the existing
+  Cryptolio account session. OAuth state, short-lived one-use authorization
+  codes, hashed opaque access/refresh tokens, refresh rotation, resource
+  indicators, and RFC 7009 token revocation are enforced. Tokens are associated
+  with one user, limited to `operations:read` and/or `assets:read`, and rejected
+  when that account is inactive. MCP exposes only read tools for operations,
+  assets, and quotes. Public dynamic client registration is rate-limited; client
+  names are escaped before display in the consent page.
 - DTO validation rejects unknown fields. Request body sizes, field lengths,
   numeric ranges, dates, and collection sizes are bounded.
 - Helmet protects API responses; the static frontend sets a restrictive
@@ -144,7 +154,8 @@ addresses.
 - If containers are used in another environment, scan production images and
   pin released images by digest.
 - Run authorization/IDOR, validation, CSRF, session-revocation, rate-limit,
-  and migration tests before deployment.
+  OAuth PKCE/code replay/token rotation/revocation, and migration tests before
+  deployment.
 - Do not suppress a scanner finding without a documented owner, rationale,
   affected version/path, compensating control, and expiry date.
 

@@ -34,6 +34,7 @@ SERV00_PGSQL_TLS_UNSUPPORTED_ACK=true
 AUTH_EMAIL=...
 AUTH_PASSWORD=...
 AUTH_SECRET=...
+MCP_PUBLIC_URL=https://crypto.prostiner.serv00.net
 COOKIE_SECURE=true
 BACKUP_ENCRYPTION_KEY=<at least 32 random characters>
 ```
@@ -42,6 +43,8 @@ BACKUP_ENCRYPTION_KEY=<at least 32 random characters>
 an existing account password. Generate `AUTH_SECRET` and
 `BACKUP_ENCRYPTION_KEY` independently. Do not copy this file into the repository,
 GitHub Actions, or a release artifact.
+`MCP_PUBLIC_URL` must be the public HTTPS origin (without a path); it is used for
+OAuth discovery and callback metadata.
 
 The certificate is issued, but Serv00 currently has Force SSL disabled. Before
 the first release, enable it in the panel or run this command over SSH, then
@@ -75,14 +78,14 @@ The script:
 
 1. Builds both apps locally using locked dependencies.
 2. Checks the remote domain directory, production environment, Node version,
-   database connectivity to the explicitly opted-in Serv00 PostgreSQL host,
-   and existing base tables.
+   `MCP_PUBLIC_URL`, database connectivity to the explicitly opted-in Serv00
+   PostgreSQL host, and existing base tables.
 3. Syncs only build output, backend runtime files, and SQL migrations. It never
    copies `.env*`, `node_modules`, or local database files.
 4. Creates a mode-`0600`, AES-encrypted PostgreSQL custom-format backup before
    applying forward-only, idempotent migrations.
-5. Installs production dependencies, restarts Passenger, and checks `/api/health`
-   and a client-side route over HTTPS.
+5. Installs production dependencies, restarts Passenger, and checks `/api/health`,
+   both MCP OAuth metadata documents, and a client-side route over HTTPS.
 
 The global API limit and stricter per-route limits (including five login
 requests per minute per client IP) are stored as atomic counters in
@@ -105,11 +108,22 @@ Integrations authenticate at `/api/ext/auth/token`, rotate refresh tokens at
 `/api/ext/operations`. The deployment migration creates the integration and
 token tables; client secrets are shown once and must be stored by the integrator.
 
-No deploy was run while preparing this configuration. There is no automatic
-rollback; retain the encrypted backups and verify a recovery procedure before
-relying on them. The original Serv00 placeholder `public/index.html` is moved
-outside the web root on the first deploy so that Passenger can provide SPA
-route fallback.
+The MCP endpoint is `/api/mcp`; OAuth discovery is published at
+`/.well-known/oauth-authorization-server` and
+`/.well-known/oauth-protected-resource/api/mcp`. OAuth public clients use the
+Cryptolio account login and approve `operations:read` and/or `assets:read`.
+Migration `202612140001-mcp-oauth.sql` creates the client registration,
+authorization-code, and token tables. The server requires
+`MCP_PUBLIC_URL=https://crypto.prostiner.serv00.net`; deployment stops at
+preflight if this exact HTTPS origin is missing from the remote environment.
+
+The MCP release is deployed. The deploy smoke checks verify the health route,
+both OAuth metadata documents, and a client-side route; release verification
+also confirms that `/api/mcp` returns a Bearer challenge when called without a
+token. There is no automatic rollback; retain encrypted backups and verify a
+recovery procedure before relying on them. The original Serv00 placeholder
+`public/index.html` is moved outside the web root on the first deploy so that
+Passenger can provide SPA route fallback.
 
 ## GitHub setup and first release
 

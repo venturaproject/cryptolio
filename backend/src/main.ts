@@ -1,4 +1,4 @@
-import { BadRequestException, ValidationPipe } from '@nestjs/common';
+import { BadRequestException, RequestMethod, ValidationPipe } from '@nestjs/common';
 import 'dotenv/config'; // oxlint-disable-line import/no-unassigned-import
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -9,7 +9,7 @@ import { AppModule } from './modules/app.module';
 
 function validateProductionEnvironment() {
   if (process.env.NODE_ENV !== 'production') return;
-  const required = ['DATABASE_URL', 'AUTH_EMAIL', 'AUTH_PASSWORD', 'AUTH_SECRET'];
+  const required = ['DATABASE_URL', 'AUTH_EMAIL', 'AUTH_PASSWORD', 'AUTH_SECRET', 'MCP_PUBLIC_URL'];
   const missing = required.filter((key) => !process.env[key]?.trim());
   if (missing.length)
     throw new Error(`Missing required production settings: ${missing.join(', ')}`);
@@ -35,6 +35,18 @@ function validateProductionEnvironment() {
     throw new Error('AUTH_EMAIL must be a valid email address');
   if (process.env.COOKIE_SECURE !== 'true')
     throw new Error('COOKIE_SECURE=true is required in production');
+  try {
+    const mcpPublicUrl = new URL(process.env.MCP_PUBLIC_URL!);
+    if (
+      mcpPublicUrl.protocol !== 'https:' ||
+      mcpPublicUrl.pathname !== '/' ||
+      mcpPublicUrl.search ||
+      mcpPublicUrl.hash
+    )
+      throw new Error();
+  } catch {
+    throw new Error('MCP_PUBLIC_URL must be an HTTPS origin without a path');
+  }
   try {
     const databaseUrl = new URL(process.env.DATABASE_URL!);
     if (
@@ -119,13 +131,26 @@ async function bootstrap() {
     const frontendDirectory = resolve(process.cwd(), 'frontend/dist');
     app.useStaticAssets(frontendDirectory, { index: false });
     app.use((request: Request, response: Response, next: NextFunction) => {
-      if (request.method !== 'GET' || request.path.startsWith('/api/')) return next();
+      if (
+        request.method !== 'GET' ||
+        request.path.startsWith('/api/') ||
+        request.path.startsWith('/.well-known/')
+      )
+        return next();
       response.sendFile(resolve(frontendDirectory, 'index.html'), (error) => {
         if (error) next(error);
       });
     });
   }
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: [
+      { path: '.well-known/oauth-authorization-server', method: RequestMethod.GET },
+      {
+        path: '.well-known/oauth-protected-resource/api/mcp',
+        method: RequestMethod.GET,
+      },
+    ],
+  });
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
