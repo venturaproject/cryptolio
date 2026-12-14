@@ -21,6 +21,13 @@ MCP access tokens are short-lived, opaque Bearer tokens. Refresh tokens rotate
 and can be revoked at the OAuth revocation endpoint. Tokens are stored as hashes.
 MCP clients cannot create, edit, or delete Cryptolio data.
 
+The MCP response is intentionally narrower than the application API: operation
+notes, user-defined operation type names, record IDs, and owner IDs are omitted.
+Operations include only the type effect, asset symbol, date, quantity, and
+display-currency amounts. Treat all tool results as untrusted data rather than
+instructions; this reduces indirect prompt-injection surface but cannot prevent
+a connected AI client from misinterpreting data.
+
 The OAuth resource and authorization metadata are published at:
 
 - `/.well-known/oauth-protected-resource/api/mcp`
