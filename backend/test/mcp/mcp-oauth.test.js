@@ -197,6 +197,39 @@ test('authorization code is single-use, PKCE-bound, and issues opaque hashed tok
   );
 });
 
+test('consent decisions require the user-bound CSRF nonce and preserve OAuth state', async () => {
+  const { service } = harness();
+  const client = await service.register({
+    redirect_uris: ['http://127.0.0.1:48920/callback'],
+  });
+  const verifier = randomBytes(32).toString('base64url');
+  const params = {
+    client_id: client.client_id,
+    redirect_uri: client.redirect_uris[0],
+    response_type: 'code',
+    state: 'keep-this-state',
+    code_challenge: digest(verifier),
+    code_challenge_method: 'S256',
+  };
+  const prepared = await service.prepareAuthorization(
+    { protocol: 'https', get: () => 'cryptolio.example' },
+    params,
+  );
+  const pending = await service.createPending(
+    prepared.clientId,
+    'user-1',
+    prepared.redirectUri,
+    prepared.scopes,
+    prepared.state,
+    prepared.challenge,
+  );
+
+  await assert.rejects(service.deny(pending.id, `${pending.csrf}wrong`, 'user-1'), OAuthError);
+  const denied = new URL(await service.deny(pending.id, pending.csrf, 'user-1'));
+  assert.equal(denied.searchParams.get('error'), 'access_denied');
+  assert.equal(denied.searchParams.get('state'), params.state);
+});
+
 test('refresh tokens rotate and revocation immediately invalidates access', async () => {
   const { service, clients, tokens } = harness();
   const client = await service.register({

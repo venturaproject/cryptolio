@@ -170,7 +170,7 @@ export class McpOAuthService {
     if (!session) return null;
     const user = await this.users.findOne({
       where: { id: session.id, active: true },
-      select: { id: true, updatedAt: true },
+      select: { id: true, email: true, updatedAt: true },
     });
     if (!user || session.ver !== user.updatedAt.getTime()) return null;
     return user;
@@ -436,17 +436,78 @@ class McpOAuthController {
         authorization.challenge,
       );
       const scopeLabels = authorization.scopes
-        .map(
-          (scope) =>
-            `<li>${escapeHtml(scope === 'operations:read' ? 'Consultar tus operaciones' : 'Consultar activos y precios')}</li>`,
-        )
+        .map((scope) => {
+          const operationsScope = scope === 'operations:read';
+          return `<li class="permission"><span class="permission-icon" aria-hidden="true">${operationsScope ? '↗' : '◈'}</span><span><strong>${operationsScope ? 'Operaciones' : 'Activos y precios'}</strong><small>${operationsScope ? 'Consultar tu historial de operaciones' : 'Consultar el catálogo de activos y sus precios'}</small></span><span class="read-badge">Solo lectura</span></li>`;
+        })
         .join('');
       response.setHeader('Cache-Control', 'no-store');
-      response
-        .type('html')
-        .send(
-          `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Autorizar MCP · Cryptolio</title><body style="font:16px system-ui;max-width:560px;margin:12vh auto;padding:24px;color:#171717"><h1>Autorizar acceso a Cryptolio</h1><p><strong>${escapeHtml(authorization.client.clientName)}</strong> solicita permiso para:</p><ul>${scopeLabels}</ul><p>Solo podrá leer los datos seleccionados. No podrá crear, modificar ni eliminar datos.</p><form method="post" action="/api/oauth/authorize/decision"><input type="hidden" name="request_id" value="${pending.id}"><input type="hidden" name="csrf" value="${pending.csrf}"><button name="decision" value="approve">Autorizar</button> <button name="decision" value="deny">Cancelar</button></form></body></html>`,
-        );
+      response.type('html').send(
+        `<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Autorizar acceso · Cryptolio</title>
+  <style>
+    :root{font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;color:#17211d;background:#f4f7f5;font-synthesis:none;text-rendering:optimizeLegibility}
+    *{box-sizing:border-box}
+    body{min-height:100vh;margin:0;display:grid;place-items:center;padding:32px 18px;background:radial-gradient(ellipse at 50% 0%,#e0efe6 0,transparent 58%),#f4f7f5}
+    main{width:min(100%,480px)}
+    .brand{display:flex;align-items:center;gap:11px;margin:0 0 24px 4px;font-size:15px;font-weight:700;letter-spacing:-.02em}
+    .brand-mark{display:grid;place-items:center;width:34px;height:34px;border-radius:11px;background:#153b2a;color:#fff;font-size:18px;font-weight:800}
+    .card{padding:34px;border:1px solid #e4eae6;border-radius:20px;background:#fff;box-shadow:0 18px 55px #183d2a12}
+    .eyebrow{margin:0 0 10px;color:#547262;font-size:11px;font-weight:750;letter-spacing:.13em;text-transform:uppercase}
+    h1{margin:0;font-size:27px;line-height:1.2;letter-spacing:-.04em}
+    .intro{margin:14px 0 22px;color:#59665f;font-size:14px;line-height:1.6}
+    .client{display:inline-block;max-width:100%;margin-top:5px;padding:5px 10px;overflow-wrap:anywhere;border:1px solid #e4eae6;border-radius:8px;background:#f8faf8;color:#26382e;font-size:13px;font-weight:650}
+    .permissions{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+    .permission{display:flex;align-items:center;gap:12px;padding:13px;border:1px solid #e8ede9;border-radius:12px;background:#fbfcfb}
+    .permission-icon{display:grid;place-items:center;flex:0 0 34px;height:34px;border-radius:10px;background:#e8f2eb;color:#245a3c;font-size:18px;font-weight:700}
+    .permission strong,.permission small{display:block}
+    .permission strong{font-size:13px}
+    .permission small{margin-top:3px;color:#6b766f;font-size:11px;line-height:1.4}
+    .read-badge{margin-left:auto;padding:4px 7px;border-radius:999px;background:#edf5ef;color:#37664a;font-size:10px;font-weight:650;white-space:nowrap}
+    .notice{display:flex;gap:10px;margin:18px 0 24px;padding:12px 13px;border-radius:11px;background:#f1f6f2;color:#53645a;font-size:12px;line-height:1.5}
+    .notice-icon{color:#38754e;font-weight:800}
+    .actions{display:flex;flex-direction:row-reverse;gap:10px}
+    button{min-height:43px;padding:0 16px;border:1px solid transparent;border-radius:10px;font:inherit;font-size:13px;font-weight:650;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}
+    button:focus-visible{outline:3px solid #96c5a5;outline-offset:2px}
+    button:active{transform:translateY(1px)}
+    .approve{flex:1;background:#173f2b;color:#fff}
+    .approve:hover{background:#21583b}
+    .cancel{background:#fff;border-color:#dfe6e1;color:#4e5b53}
+    .cancel:hover{background:#f6f8f6}
+    .account{margin:17px 0 0;text-align:center;color:#718077;font-size:11px}
+    .account strong{color:#4b5c51;font-weight:650}
+    @media(max-width:480px){body{padding:20px 14px}.card{padding:25px 20px}h1{font-size:24px}.read-badge{font-size:9px;padding:4px 6px}}
+    @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+  </style>
+</head>
+<body>
+  <main>
+    <div class="brand"><span class="brand-mark" aria-hidden="true">C</span><span>Cryptolio</span></div>
+    <section class="card" aria-labelledby="consent-title">
+      <p class="eyebrow">Conexión segura · OAuth</p>
+      <h1 id="consent-title">Autorizar acceso</h1>
+      <p class="intro"><span class="client">${escapeHtml(authorization.client.clientName)}</span><br>solicita permiso para consultar estos datos de tu cuenta:</p>
+      <ul class="permissions">${scopeLabels}</ul>
+      <div class="notice"><span class="notice-icon" aria-hidden="true">✓</span><span>Este cliente solo podrá leer la información autorizada. No podrá crear, modificar ni eliminar datos.</span></div>
+      <form method="post" action="/api/oauth/authorize/decision">
+        <input type="hidden" name="request_id" value="${pending.id}">
+        <input type="hidden" name="csrf" value="${pending.csrf}">
+        <div class="actions">
+          <button class="approve" type="submit" name="decision" value="approve">Autorizar acceso</button>
+          <button class="cancel" type="submit" name="decision" value="deny">Cancelar</button>
+        </div>
+      </form>
+    </section>
+    <p class="account">Sesión de Cryptolio: <strong>${escapeHtml(user.email)}</strong></p>
+  </main>
+</body>
+</html>`,
+      );
     } catch (error) {
       if (error instanceof OAuthError) {
         response.status(400).json({ error: error.code });

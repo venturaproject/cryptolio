@@ -39,7 +39,8 @@ it is not a penetration-test or compliance certification.
 - MCP clients are separate OAuth public clients; they do not reuse API integration
   secrets or browser session cookies. Authorization Code requires PKCE `S256`,
   validates registered callback URIs, and obtains consent through the existing
-  Cryptolio account session. OAuth state, short-lived one-use authorization
+  Cryptolio account session with a per-request, user-bound CSRF nonce. OAuth
+  state, short-lived one-use authorization
   codes, hashed opaque access/refresh tokens, refresh rotation, resource
   indicators, and RFC 7009 token revocation are enforced. Tokens are associated
   with one user, limited to `operations:read` and/or `assets:read`, and rejected
