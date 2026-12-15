@@ -1,5 +1,3 @@
-# Crypto Ledger
-
 ![Cryptolio — Crypto Ledger & Portfolio Tracker](doc/header.png)
 
 A simple application for recording cryptocurrency purchases and sales, checking EUR market quotes, and viewing the estimated portfolio value.
