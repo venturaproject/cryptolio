@@ -1,69 +1,177 @@
 ![Cryptolio — Crypto Ledger & Portfolio Tracker](doc/header.png)
 
-A simple application for recording cryptocurrency purchases and sales, checking EUR market quotes, and viewing the estimated portfolio value.
+Cryptolio is a cryptocurrency portfolio tracker for recording purchases and
+sales, viewing holdings and estimated performance, and keeping a history of
+operation prices and fees.
 
-## Architecture
+## Contents
 
-- `frontend/`: React, TypeScript, and Vite.
-- `backend/`: NestJS API for operations, assets, and prices.
-- `infrastructure/`: Dockerfiles and Nginx configuration.
-- `compose.yml`: Nginx, frontend, API, and PostgreSQL.
+- [Overview](#overview)
+- [Features](#features)
+- [Quick start](#quick-start)
+- [Development commands](#development-commands)
+- [Architecture](#architecture)
+- [Operations and pricing](#operations-and-pricing)
+- [API and integrations](#api-and-integrations)
+- [Production deployment](#production-deployment)
+- [Documentation](#documentation)
+- [Security](#security)
+
+## Overview
+
+Cryptolio runs as a single-origin web application:
+
+| Component | Technology | Purpose |
+| --- | --- | --- |
+| Frontend | React, TypeScript, Vite | Portfolio UI, forms, and tables |
+| Backend | NestJS, TypeScript | API, application rules, and integrations |
+| Database | PostgreSQL | Users, operations, preferences, and cached data |
+| Local gateway | Nginx | Serves the frontend and proxies API requests |
+
+The backend owns portfolio calculations, validation, authentication, and
+persistence. The frontend consumes same-origin API endpoints.
+
+## Features
+
+- Record and edit operations with asset, date, quantity, unit price, fees, and
+  notes.
+- Capture historical CoinGecko prices when available, or explicitly enter a
+  manual price when the provider cannot supply one.
+- View holdings, estimated portfolio value, average purchase cost, and price
+  movement.
+- Browse the asset catalog and cached market prices.
+- Display values in EUR or USD, using the configured exchange rate.
+- Configure account, appearance, language, and portfolio alert preferences.
+- Receive in-app portfolio threshold alerts; email alerts are optional and
+  require SMTP configuration.
+- Connect authorized external API clients or read-only MCP clients.
 
 ## Quick start
 
-Requires Docker Compose:
+### Requirements
+
+- Docker Compose
+- Git
+
+### Run locally
 
 ```bash
+git clone https://github.com/venturaproject/cryptolio.git
+cd cryptolio
 cp .env.example .env
 make up
 ```
 
-Open http://localhost:8085. PostgreSQL and the API are only accessible inside the Docker network. Data persists in the `postgres-data` volume.
+Open [http://localhost:8085](http://localhost:8085). The API and PostgreSQL are
+available only inside the Docker network; application data persists in the
+`postgres-data` volume.
 
-`make up` starts the development environment: React/Vite and NestJS changes are applied automatically without rebuilding images. `make prod-up` is only a local Docker production-mode check; the remote production deployment runs directly on a secured host.
+The local development account defaults to `demo@cryptolio.local` /
+`dogecoin123`. These are **local-only demo credentials**: change them and
+`AUTH_SECRET` in `.env` before using real data. Production rejects the sample
+configuration.
 
-Development login: `demo@cryptolio.local` / `dogecoin123`. Change `AUTH_EMAIL`, `AUTH_PASSWORD`, and `AUTH_SECRET` in `.env` before using real data.
+To stop the development stack:
 
-Production startup rejects the sample credentials and requires a strong
-application password, a generated `AUTH_SECRET`, a non-default database
-password, and `COOKIE_SECURE=true`. Terminate TLS at a trusted reverse proxy;
-the bundled Compose endpoint is loopback-only and serves HTTP.
+```bash
+make down
+```
 
-CI and the manual Serv00 deployment workflow are described in
-[`doc/deployment.md`](doc/deployment.md). Deployment remains separate from local
-verification and requires server-side secrets and a protected GitHub environment.
+## Development commands
 
-## Market quotes and news
-
-The backend fetches EUR quotes from CoinGecko, persists the latest values, and refreshes them on startup, hourly, and on demand. The API serves the persisted snapshot; if the provider is unavailable, the last known value and its timestamp are retained.
-
-The overview includes featured BeInCrypto RSS news. The backend refreshes the feed on startup and at the global interval configured by an administrator under **Settings → Application** (8 hours by default; 4, 8, 12, or 24 hours are available). For existing databases, apply `infrastructure/db/migrations/20261212-create-system-settings.sql`.
-
-## Operations
-
-Each operation stores its type (buy/sell), symbol, date, quantity, EUR unit price, EUR fee, and notes. When an operation is created, its unit price is captured from CoinGecko: the current quote for today or the daily snapshot at 00:00 UTC for a past date. The quote timestamp and source are stored; the price, asset, and date are locked when editing. For existing databases, apply `infrastructure/db/migrations/20261212-add-operation-price-quote-metadata.sql`.
-
-The operations table shows the per-unit price change and percentage for purchases only. This is a price comparison, not a tax calculation or lot-based profit/loss attribution for sales. `Plantilla_compras_Dogecoin.xlsx` is a reference for cost, valuation, and profit/loss calculations; it is not imported automatically.
-
-## Development
+Run the development stack with hot reload:
 
 ```bash
 make up
 ```
 
-The API contract is documented at `/api/docs`.
+Useful checks and builds:
 
-## Quality and architecture
+| Command | Purpose |
+| --- | --- |
+| `make test` | Build the backend and run its test suite |
+| `make lint` | Lint frontend and backend source |
+| `make format` | Format frontend and backend source |
+| `make format-check` | Check formatting without changing files |
+| `make architecture-check` | Check dependency boundaries |
+| `make build` | Build the production frontend |
+| `make build-backend` | Build the NestJS backend |
+| `make security-check` | Audit dependency lockfiles |
 
-```bash
-make lint
-make format
-make format-check
-make architecture-check
-make security-check
+The API documentation is available at `/api/docs` while the application is
+running.
+
+## Architecture
+
+```text
+frontend/       React application, UI, and translations
+backend/        NestJS modules, use cases, HTTP adapters, and tests
+infrastructure/ Dockerfiles, Nginx, and database setup
+doc/            Architecture, security, integrations, and deployment guides
+scripts/        Local and production deployment helpers
 ```
 
-Oxlint and Oxfmt are applied to `frontend/src` and `backend/src`. Dependency-cruiser checks cycles and layer boundaries. DDD, Clean Architecture, Hexagonal, Repository, CQRS, Strategy, and event conventions are documented in [`doc/architecture.md`](doc/architecture.md) and [`doc/architecture-conventions.md`](doc/architecture-conventions.md).
+The backend is organized around business modules and uses application ports,
+infrastructure adapters, CQRS, and repository boundaries. See
+[System architecture](doc/architecture.md) and
+[architecture conventions](doc/architecture-conventions.md).
 
-Production security requirements and release gates are documented in
-[`doc/security.md`](doc/security.md).
+## Operations and pricing
+
+Operation amounts are stored canonically in EUR. When a quote is available, a
+new operation uses the current quote for today or the provider's daily
+historical quote for a past date. Historical availability depends on the
+provider and requested date.
+
+If no reliable quote is available, the form allows an explicit manual price.
+Manual prices are stored in EUR and marked as manually entered. Editing an
+operation preserves its asset, date, and price unless the user chooses to change
+the price manually.
+
+The operations view compares purchase prices with current market prices. This
+is not tax advice or lot-based realized profit/loss accounting for sales.
+
+## API and integrations
+
+- Internal API: same-origin endpoints under `/api`; interactive documentation
+  at `/api/docs`.
+- External API: user-owned Bearer-token integrations with scoped access. See
+  [External API](doc/external-api.md).
+- MCP: remote Streamable HTTP endpoint with OAuth Authorization Code and PKCE;
+  supported tools are read-only. See [MCP guide](doc/mcp.md).
+
+## Production deployment
+
+Production currently runs on Serv00. The documented deployment process checks
+the target environment, builds and validates the application, creates an
+encrypted database backup, applies forward-only migrations, restarts Passenger,
+and runs HTTPS smoke checks.
+
+For a local deployment from the current checkout:
+
+```bash
+make deploy
+```
+
+GitHub Actions also provides a manual production deployment workflow. See
+[Deployment guide](doc/deployment.md) for the production environment,
+prerequisites, and release procedure. Never commit production secrets or copy
+production environment files into the repository.
+
+## Documentation
+
+- [System architecture](doc/architecture.md)
+- [Architecture conventions](doc/architecture-conventions.md)
+- [Frontend guide](doc/frontend.md)
+- [External API](doc/external-api.md)
+- [MCP guide](doc/mcp.md)
+- [Portfolio notifications](doc/notifications.md)
+- [Deployment guide](doc/deployment.md)
+- [Security baseline](doc/security.md)
+
+## Security
+
+Cryptolio stores financial records. Production requires secure cookies, strong
+credentials, an explicit environment configuration, and database migrations;
+local Compose is not a public production endpoint. Review the
+[Security baseline](doc/security.md) before deploying or exposing an instance.
