@@ -120,6 +120,7 @@ type Operation = {
   date: string;
   quantity: string;
   unitPriceEur: string;
+  unitPrice?: number;
   feeEur: string;
   notes: string;
   ownerId?: string | null;
@@ -428,6 +429,8 @@ function AppContent() {
   const [todayUtc] = useState(() => new Date().toISOString().slice(0, 10));
   const [editingOperation, setEditingOperation] = useState<Operation | null>(null);
   const [creatingOperation, setCreatingOperation] = useState(false);
+  const [manualPriceEnabled, setManualPriceEnabled] = useState(false);
+  const [manualUnitPriceInput, setManualUnitPriceInput] = useState('');
   const [error, setError] = useState('');
   const [form, setForm] = useState({
     type: 'BUY',
@@ -440,7 +443,11 @@ function AppContent() {
   const [feeEurInput, setFeeEurInput] = useState('0');
   const operationQuoteQuery = useQuery({
     queryKey: ['prices', 'operation-quote', form.symbol, form.date],
-    enabled: creatingOperation && !editingOperation && Boolean(form.symbol && form.date),
+    enabled:
+      creatingOperation &&
+      !editingOperation &&
+      !manualPriceEnabled &&
+      Boolean(form.symbol && form.date),
     staleTime: 5 * 60 * 1000,
     queryFn: async () => {
       const params = new URLSearchParams({ symbol: form.symbol, date: form.date });
@@ -499,11 +506,16 @@ function AppContent() {
       );
     }
   }, [portfolioSummaryQuery.data, queryClient]);
-  const displayedUnitPrice = editingOperation
-    ? form.unitPriceEur
-    : operationQuoteQuery.data?.priceEur == null
-      ? ''
-      : String(operationQuoteQuery.data.priceEur);
+  const displayedUnitPrice = manualPriceEnabled
+    ? (() => {
+        const value = Number(manualUnitPriceInput) / currencyMultiplier;
+        return Number.isFinite(value) && value > 0 ? String(Number(value.toFixed(12))) : '';
+      })()
+    : editingOperation
+      ? form.unitPriceEur
+      : operationQuoteQuery.data?.priceEur == null
+        ? ''
+        : String(operationQuoteQuery.data.priceEur);
   const currentOperationPrice =
     currentOperationQuoteQuery.data?.priceEur ?? prices.prices[form.symbol] ?? null;
   const formOperationEffect =
@@ -709,6 +721,8 @@ function AppContent() {
       if (operation) {
         setCreatingOperation(false);
         setEditingOperation(operation);
+        setManualPriceEnabled(false);
+        setManualUnitPriceInput('');
         setForm({
           type: operation.type,
           symbol: operation.symbol,
@@ -756,7 +770,11 @@ function AppContent() {
       setError(t('settings.currencyRateUnavailable'));
       return;
     }
-    if (creatingOperation && !operationQuoteQuery.data) {
+    if (manualPriceEnabled && (!displayedUnitPrice || Number(displayedUnitPrice) <= 0)) {
+      setError(t('operation.manualPriceInvalid'));
+      return;
+    }
+    if (creatingOperation && !manualPriceEnabled && !operationQuoteQuery.data) {
       setError(t('operation.quoteUnavailable'));
       return;
     }
@@ -775,6 +793,9 @@ function AppContent() {
             ? {
                 type: form.type,
                 quantity: form.quantity,
+                ...(manualPriceEnabled
+                  ? { manualPrice: true, unitPriceEur: displayedUnitPrice }
+                  : {}),
                 feeEur,
                 notes: form.notes,
               }
@@ -783,6 +804,9 @@ function AppContent() {
                 symbol: form.symbol,
                 date: form.date,
                 quantity: form.quantity,
+                ...(manualPriceEnabled
+                  ? { manualPrice: true, unitPriceEur: displayedUnitPrice }
+                  : {}),
                 feeEur,
                 notes: form.notes,
               },
@@ -804,6 +828,8 @@ function AppContent() {
     setCreatingOperation(false);
     setManageTypes(false);
     setEditingOperation(operation);
+    setManualPriceEnabled(false);
+    setManualUnitPriceInput('');
     navigate(`/operations/${encodeURIComponent(operation.id)}/edit`);
     setForm({
       type: operation.type,
@@ -818,6 +844,8 @@ function AppContent() {
   function createOperation() {
     setEditingOperation(null);
     setCreatingOperation(true);
+    setManualPriceEnabled(false);
+    setManualUnitPriceInput('');
     navigate('/operations/new');
     setError('');
     setForm({
@@ -940,17 +968,19 @@ function AppContent() {
         body: JSON.stringify({ currency }),
       });
       if (!response.ok) throw new Error('CURRENCY_PREFERENCE_SAVE_FAILED');
-      setDisplayCurrency(currency);
-      setUser((current) => (current ? { ...current, currency } : current));
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ['portfolio', 'summary'] }),
-        queryClient.invalidateQueries({ queryKey: ['prices', 'eur-usd-exchange-rate'] }),
-        queryClient.invalidateQueries({ queryKey: ['prices', 'operation-quote'] }),
-        queryClient.invalidateQueries({ queryKey: ['prices', 'current-operation-quote'] }),
-      ]);
     } catch {
       toast.error(t('settings.currencySaveError'));
+      return;
     }
+    setDisplayCurrency(currency);
+    setUser((current) => (current ? { ...current, currency } : current));
+    toast.success(t('settings.currencySaved'));
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: ['portfolio', 'summary'] }),
+      queryClient.invalidateQueries({ queryKey: ['prices', 'eur-usd-exchange-rate'] }),
+      queryClient.invalidateQueries({ queryKey: ['prices', 'operation-quote'] }),
+      queryClient.invalidateQueries({ queryKey: ['prices', 'current-operation-quote'] }),
+    ]);
   }
 
   const filteredOperations = useMemo(
@@ -1308,6 +1338,7 @@ function AppContent() {
                     type="submit"
                     disabled={
                       creatingOperation &&
+                      !manualPriceEnabled &&
                       (operationQuoteQuery.isPending || !operationQuoteQuery.data)
                     }
                   >
@@ -1392,60 +1423,121 @@ function AppContent() {
                           onChange={(e) => setForm({ ...form, quantity: e.target.value })}
                         />
                       </label>
-                      <label className="grid gap-2 text-sm font-medium">
-                        {t('operation.unitPrice')} ({displayCurrency})
-                        <input
-                          className="h-10 cursor-not-allowed rounded-md border border-input bg-muted px-3 font-normal text-muted-foreground"
-                          required
-                          type="number"
-                          readOnly
-                          aria-readonly="true"
-                          value={formatCurrencyInput(displayedUnitPrice, 12)}
-                        />
-                        {creatingOperation ? (
-                          operationQuoteQuery.isPending ? (
+                      <div className="grid gap-3">
+                        <label className="grid gap-2 text-sm font-medium">
+                          {t('operation.unitPrice')} ({displayCurrency})
+                          <input
+                            className={`h-10 rounded-md border border-input px-3 font-normal ${manualPriceEnabled ? 'bg-background' : 'cursor-not-allowed bg-muted text-muted-foreground'}`}
+                            required
+                            type="number"
+                            min="0"
+                            step="any"
+                            readOnly={!manualPriceEnabled}
+                            aria-readonly={!manualPriceEnabled}
+                            value={
+                              manualPriceEnabled
+                                ? manualUnitPriceInput
+                                : editingOperation
+                                  ? String(
+                                      editingOperation.unitPrice ??
+                                        Number(form.unitPriceEur) * currencyMultiplier,
+                                    )
+                                  : formatCurrencyInput(displayedUnitPrice, 12)
+                            }
+                            onChange={(event) => setManualUnitPriceInput(event.target.value)}
+                          />
+                          {manualPriceEnabled ? (
                             <small className="font-normal text-muted-foreground">
-                              {t('operation.quoteLoading')}
+                              {t('operation.manualPriceNote')}
                             </small>
-                          ) : operationQuoteQuery.data ? (
+                          ) : creatingOperation ? (
+                            operationQuoteQuery.isPending ? (
+                              <small className="font-normal text-muted-foreground">
+                                {t('operation.quoteLoading')}
+                              </small>
+                            ) : operationQuoteQuery.data ? (
+                              <small className="font-normal text-muted-foreground">
+                                {t(
+                                  operationQuoteQuery.data.source === 'coingecko-daily'
+                                    ? 'operation.dailyQuoteNote'
+                                    : 'operation.spotQuoteNote',
+                                  {
+                                    date: new Intl.DateTimeFormat(
+                                      language === 'es' ? 'es-ES' : 'en-US',
+                                      {
+                                        dateStyle: 'medium',
+                                        timeStyle: 'short',
+                                        timeZone: 'UTC',
+                                      },
+                                    ).format(new Date(operationQuoteQuery.data.quotedAt)),
+                                  },
+                                )}
+                              </small>
+                            ) : (
+                              <small className="font-normal text-destructive">
+                                {t('operation.quoteUnavailable')}
+                              </small>
+                            )
+                          ) : editingOperation?.priceQuoteSource === 'manual' ? (
+                            <small className="font-normal text-muted-foreground">
+                              {t('operation.manualPriceNote')}
+                            </small>
+                          ) : editingOperation?.priceQuotedAt ? (
                             <small className="font-normal text-muted-foreground">
                               {t(
-                                operationQuoteQuery.data.source === 'coingecko-daily'
+                                editingOperation.priceQuoteSource === 'coingecko-daily'
                                   ? 'operation.dailyQuoteNote'
                                   : 'operation.spotQuoteNote',
                                 {
                                   date: new Intl.DateTimeFormat(
                                     language === 'es' ? 'es-ES' : 'en-US',
-                                    { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
-                                  ).format(new Date(operationQuoteQuery.data.quotedAt)),
+                                    {
+                                      dateStyle: 'medium',
+                                      timeStyle: 'short',
+                                      timeZone: 'UTC',
+                                    },
+                                  ).format(new Date(editingOperation.priceQuotedAt)),
                                 },
                               )}
                             </small>
                           ) : (
-                            <small className="font-normal text-destructive">
-                              {t('operation.quoteUnavailable')}
+                            <small className="font-normal text-muted-foreground">
+                              {t('operation.quoteLegacyNote')}
                             </small>
-                          )
-                        ) : editingOperation?.priceQuotedAt ? (
-                          <small className="font-normal text-muted-foreground">
-                            {t(
-                              editingOperation.priceQuoteSource === 'coingecko-daily'
-                                ? 'operation.dailyQuoteNote'
-                                : 'operation.spotQuoteNote',
-                              {
-                                date: new Intl.DateTimeFormat(
-                                  language === 'es' ? 'es-ES' : 'en-US',
-                                  { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' },
-                                ).format(new Date(editingOperation.priceQuotedAt)),
-                              },
-                            )}
-                          </small>
-                        ) : (
-                          <small className="font-normal text-muted-foreground">
-                            {t('operation.quoteLegacyNote')}
-                          </small>
+                          )}
+                        </label>
+                        {(creatingOperation || editingOperation) && (
+                          <label className="flex items-start gap-2 text-sm font-medium">
+                            <Checkbox
+                              checked={manualPriceEnabled}
+                              onCheckedChange={(checked) => {
+                                const enabled = checked === true;
+                                setManualPriceEnabled(enabled);
+                                setManualUnitPriceInput(
+                                  enabled && editingOperation
+                                    ? String(
+                                        editingOperation.unitPrice ??
+                                          Number(form.unitPriceEur) * currencyMultiplier,
+                                      )
+                                    : '',
+                                );
+                              }}
+                            />
+                            <span className="grid gap-1">
+                              <span>
+                                {t(
+                                  editingOperation
+                                    ? 'operation.manualPriceEditToggle'
+                                    : 'operation.manualPriceToggle',
+                                )}
+                              </span>
+                              <small className="font-normal text-muted-foreground">
+                                {t('operation.manualPriceDescription')}
+                              </small>
+                            </span>
+                          </label>
                         )}
-                      </label>
+                      </div>
                       <label className="grid gap-2 text-sm font-medium">
                         {t('operation.fee')} ({displayCurrency})
                         <input
@@ -1990,22 +2082,25 @@ function AppContent() {
                       <CardContent>
                         {trackedSymbols.length ? (
                           <div className="overflow-x-auto">
-                            <Table className="min-w-[1160px] table-fixed">
+                            <Table className="min-w-[1280px] table-fixed">
                               <TableHeader>
                                 <TableRow>
-                                  <TableHead className="w-[27%]">
+                                  <TableHead className="w-[24%]">
                                     {t('dashboard.operationAsset')}
                                   </TableHead>
-                                  <TableHead className="w-[19%]">
+                                  <TableHead className="w-[16%]">
                                     {t('dashboard.marketPrice')}
                                   </TableHead>
-                                  <TableHead className="w-[14%]">
+                                  <TableHead className="w-[17%]">
+                                    {t('dashboard.averagePurchasePrice')}
+                                  </TableHead>
+                                  <TableHead className="w-[12%]">
                                     {t('dashboard.quantity')}
                                   </TableHead>
-                                  <TableHead className="w-[22%]">
+                                  <TableHead className="w-[19%]">
                                     {t('dashboard.estimatedGain')}
                                   </TableHead>
-                                  <TableHead className="w-[18%] text-right">
+                                  <TableHead className="w-[12%] text-right">
                                     {t('dashboard.positionValue')}
                                   </TableHead>
                                 </TableRow>
@@ -2044,6 +2139,11 @@ function AppContent() {
                                       </TableCell>
                                       <TableCell>
                                         {quote == null ? '—' : formatSelectedCurrency(quote)}
+                                      </TableCell>
+                                      <TableCell className="whitespace-nowrap">
+                                        {holding
+                                          ? formatPortfolioCurrency(holding.averageCost)
+                                          : '—'}
                                       </TableCell>
                                       <TableCell>
                                         {holding ? quantityFmt.format(holding.quantity) : '—'}

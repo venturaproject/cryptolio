@@ -1,6 +1,7 @@
 services:
   postgres:
     image: postgres:16-alpine@sha256:a0aa83bb6b608d6d3471e79745b6be0fd25f09d1ae6a2ad87bb4b0074816ffbf
+    restart: "no"
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-crypto}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
@@ -34,7 +35,7 @@ services:
       postgres:
         condition: service_healthy
     expose: ["3001"]
-    restart: unless-stopped
+    restart: "no"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=64m
@@ -46,7 +47,7 @@ services:
       context: ./frontend
       dockerfile: ../infrastructure/frontend/Dockerfile
     expose: ["8080"]
-    restart: unless-stopped
+    restart: "no"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m
@@ -62,7 +63,7 @@ services:
     volumes:
       - ./infrastructure/nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [frontend, backend]
-    restart: unless-stopped
+    restart: "no"
     read_only: true
     tmpfs:
       - /tmp:rw,noexec,nosuid,size=32m

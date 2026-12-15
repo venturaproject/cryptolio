@@ -1392,6 +1392,32 @@
   display: grid;
   gap: 5px;
 }
+.settings-currency-setting {
+  padding: 15px 2px;
+  border-bottom: 1px solid var(--line);
+}
+.settings-currency-setting .settings-select-row {
+  padding: 0;
+  border: 0;
+}
+.settings-currency-rate {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 8px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.settings-currency-rate svg {
+  flex: 0 0 auto;
+}
+@media (max-width: 640px) {
+  .settings-currency-rate {
+    white-space: normal;
+  }
+}
 .settings-select-row select {
   width: 100%;
   height: 34px;

@@ -1,6 +1,8 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { OperationsUseCases } = require('../../dist/modules/operations/application/operations.use-cases');
+const {
+  OperationsUseCases,
+} = require('../../dist/modules/operations/application/operations.use-cases');
 const { OperationsError } = require('../../dist/modules/operations/application/operations.error');
 
 function createHarness(overrides = {}) {
@@ -79,17 +81,74 @@ test('create rejects quantity precision beyond the owner preference', async () =
   );
 });
 
+test('create accepts a manually entered EUR price without requesting a market quote', async () => {
+  const saved = [];
+  const useCases = new OperationsUseCases(
+    {
+      findType: async () => ({
+        code: 'buy',
+        name: 'Compra',
+        effect: 'BUY',
+        ownerId: 'owner-1',
+      }),
+      allowedDecimals: async () => 4,
+      saveOperation: async (operation) => {
+        saved.push(operation);
+        return operation;
+      },
+    },
+    { getEurQuoteAt: async () => assert.fail('manual price should not request a quote') },
+  );
+
+  await useCases.create(
+    { id: 'owner-1', isAdmin: false },
+    {
+      type: 'buy',
+      symbol: 'BTC',
+      date: '2025-01-01',
+      quantity: '1',
+      manualPrice: true,
+      unitPriceEur: '95000.123456789',
+    },
+  );
+
+  assert.equal(saved[0].unitPriceEur, '95000.123456789');
+  assert.equal(saved[0].priceQuoteSource, 'manual');
+  assert.equal(saved[0].priceQuotedAt, null);
+});
+
+test('editing an operation preserves its existing historical quote', async () => {
+  const { useCases, saved, existingOperation } = createHarness();
+
+  await useCases.update({ id: 'owner-1', isAdmin: false }, existingOperation.id, {
+    quantity: '3',
+  });
+
+  assert.equal(saved[0].date, existingOperation.date);
+  assert.equal(saved[0].unitPriceEur, existingOperation.unitPriceEur);
+  assert.equal(saved[0].quantity, '3');
+});
+
+test('editing an operation can replace its price with a manual EUR amount', async () => {
+  const { useCases, saved, existingOperation } = createHarness();
+
+  await useCases.update({ id: 'owner-1', isAdmin: false }, existingOperation.id, {
+    manualPrice: true,
+    unitPriceEur: '125.75',
+  });
+
+  assert.equal(saved[0].unitPriceEur, '125.75');
+  assert.equal(saved[0].priceQuoteSource, 'manual');
+  assert.equal(saved[0].priceQuotedAt, null);
+});
+
 test('update hides operations belonging to another owner', async () => {
   const { existingOperation } = createHarness();
   const { useCases } = createHarness({
     findOperation: async () => ({ ...existingOperation, ownerId: 'other-owner' }),
   });
   await assert.rejects(
-    useCases.update(
-      { id: 'owner-1', isAdmin: false },
-      'operation-1',
-      { notes: 'unauthorized' },
-    ),
+    useCases.update({ id: 'owner-1', isAdmin: false }, 'operation-1', { notes: 'unauthorized' }),
     (error) => error instanceof OperationsError && error.code === 'OPERATION_NOT_FOUND',
   );
 });

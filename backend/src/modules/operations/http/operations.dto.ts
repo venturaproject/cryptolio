@@ -1,4 +1,12 @@
-import { IsIn, IsObject, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import {
+  IsBoolean,
+  IsIn,
+  IsObject,
+  IsOptional,
+  IsString,
+  Matches,
+  MaxLength,
+} from 'class-validator';
 
 export class CreateOperationDto {
   @IsString()
@@ -18,6 +26,15 @@ export class CreateOperationDto {
   quantity!: string;
 
   @IsOptional()
+  @IsBoolean()
+  manualPrice?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(?:\.\d{1,12})?$/)
+  unitPriceEur?: string;
+
+  @IsOptional()
   @IsString()
   @Matches(/^\d+(?:\.\d{1,6})?$/)
   feeEur?: string;
@@ -33,6 +50,15 @@ export class UpdateOperationDto {
   @IsString()
   @MaxLength(40)
   type?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  manualPrice?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^\d+(?:\.\d{1,12})?$/)
+  unitPriceEur?: string;
 
   @IsOptional()
   @IsString()

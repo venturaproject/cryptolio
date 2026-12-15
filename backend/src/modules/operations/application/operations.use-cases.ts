@@ -89,6 +89,8 @@ export class OperationsUseCases {
       symbol: string;
       date: string;
       quantity: string;
+      manualPrice?: boolean;
+      unitPriceEur?: string;
       feeEur?: string;
       notes?: string;
     },
@@ -108,14 +110,25 @@ export class OperationsUseCases {
     ) {
       throw new OperationsError('OPERATION_INPUT_INVALID', 400);
     }
-    let quote: Awaited<ReturnType<HistoricalMarketDataProvider['getEurQuoteAt']>>;
-    try {
-      quote = await this.historicalQuotes.getEurQuoteAt(symbol, input.date);
-    } catch {
-      throw new OperationsError('OPERATION_QUOTE_UNAVAILABLE', 503);
+    let price: number;
+    let quotedAt: Date | null;
+    let quoteSource: string;
+    if (input.manualPrice) {
+      price = Number(input.unitPriceEur);
+      quotedAt = null;
+      quoteSource = 'manual';
+    } else {
+      let quote: Awaited<ReturnType<HistoricalMarketDataProvider['getEurQuoteAt']>>;
+      try {
+        quote = await this.historicalQuotes.getEurQuoteAt(symbol, input.date);
+      } catch {
+        throw new OperationsError('OPERATION_QUOTE_UNAVAILABLE', 503);
+      }
+      price = Number(quote.price.toFixed(12));
+      quotedAt = new Date(quote.quotedAt);
+      quoteSource = quote.source;
     }
-    const price = Number(quote.price.toFixed(12));
-    if (!Number.isFinite(price) || price <= 0)
+    if (!this.validUnitPrice(price))
       throw new OperationsError('OPERATION_QUOTE_PRECISION_UNSUPPORTED', 503);
     return this.repository.saveOperation({
       type: type.code,
@@ -124,8 +137,8 @@ export class OperationsUseCases {
       date: input.date,
       quantity: input.quantity,
       unitPriceEur: String(price),
-      priceQuotedAt: new Date(quote.quotedAt),
-      priceQuoteSource: quote.source,
+      priceQuotedAt: quotedAt,
+      priceQuoteSource: quoteSource,
       feeEur: String(Number(fee)),
       notes: input.notes ?? '',
     });
@@ -137,6 +150,8 @@ export class OperationsUseCases {
     input: {
       type?: string;
       quantity?: string;
+      manualPrice?: boolean;
+      unitPriceEur?: string;
       feeEur?: string;
       notes?: string;
     },
@@ -160,12 +175,23 @@ export class OperationsUseCases {
       !this.validDate(operation.date) ||
       !this.validQuantity(quantity, decimals) ||
       !this.validFee(fee) ||
+      (input.manualPrice &&
+        (!input.unitPriceEur ||
+          !/^\d+(?:\.\d{1,12})?$/.test(input.unitPriceEur) ||
+          !this.validUnitPrice(Number(input.unitPriceEur)))) ||
       notes.length > 2000
     ) {
       throw new OperationsError('OPERATION_INPUT_INVALID', 400);
     }
     return this.repository.saveOperation({
       ...operation,
+      ...(input.manualPrice
+        ? {
+            unitPriceEur: String(Number(input.unitPriceEur)),
+            priceQuotedAt: null,
+            priceQuoteSource: 'manual',
+          }
+        : {}),
       type: type.code,
       quantity,
       feeEur: fee,
@@ -210,5 +236,9 @@ export class OperationsUseCases {
   private validFee(value: string) {
     const fee = Number(value);
     return /^\d+(?:\.\d{1,6})?$/.test(value) && Number.isFinite(fee) && fee >= 0 && fee < 1e12;
+  }
+
+  private validUnitPrice(value: number) {
+    return Number.isFinite(value) && value > 0 && value < 1e12;
   }
 }

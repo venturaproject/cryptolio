@@ -154,6 +154,7 @@ export const messages = {
     'dashboard.assetsPageSubtitle': 'Consulta cotizaciones y el valor actual de tus posiciones.',
     'dashboard.trackedAssets': 'ACTIVOS SEGUIDOS',
     'dashboard.trackedAssetsDescription': 'En tu lista de seguimiento',
+    'dashboard.averagePurchasePrice': 'PRECIO MEDIO DE COMPRA',
     'dashboard.marketPrice': 'PRECIO ACTUAL',
     'dashboard.trend24h': 'EVOLUCIÓN',
     'dashboard.trendCollecting': 'Reuniendo datos',
@@ -246,6 +247,7 @@ export const messages = {
       'Tipo de referencia: 1 EUR = {rate} USD · actualizado el {date} (Frankfurter/ECB).',
     'settings.currencyRateUnavailable':
       'No se pudo obtener el tipo EUR/USD; USD no está disponible temporalmente.',
+    'settings.currencySaved': 'Moneda de referencia actualizada.',
     'settings.currencySaveError': 'No se pudo guardar la moneda de referencia.',
     'settings.dateFormat': 'Formato de fecha',
     'settings.dateFormatDescription': 'Formato utilizado en el historial de operaciones.',
@@ -465,12 +467,18 @@ export const messages = {
     'operation.averageCost': 'Coste medio estimado',
     'operation.quoteUnavailable':
       'No se pudo obtener una cotización fiable para este activo y fecha. No se guardó la operación.',
+    'operation.manualPriceToggle': 'Introducir el precio manualmente',
+    'operation.manualPriceEditToggle': 'Cambiar el precio manualmente',
+    'operation.manualPriceDescription':
+      'Úsalo si no hay cotización disponible o necesitas registrar un precio distinto.',
+    'operation.manualPriceNote': 'Precio introducido manualmente; se guarda como importe en EUR.',
+    'operation.manualPriceInvalid': 'Introduce un precio manual mayor que cero.',
     'operation.spotQuoteNote': 'Cotización de mercado capturada el {date} UTC.',
     'operation.dailyQuoteNote': 'Snapshot diario de CoinGecko del {date} UTC.',
     'operation.quoteLegacyNote':
       'Precio histórico registrado; no hay información del origen de la cotización.',
     'operation.quotedAssetDateLocked':
-      'El activo y la fecha se conservan para mantener la trazabilidad del precio.',
+      'El activo, la fecha y el precio registrado se conservan para mantener la trazabilidad.',
     'operation.fee': 'Comisión',
     'operation.notes': 'Notas (opcional)',
     'operation.notesPlaceholder': 'Exchange, referencia…',
@@ -705,6 +713,7 @@ export const messages = {
     'dashboard.assetsPageSubtitle': 'Check market quotes and the current value of your positions.',
     'dashboard.trackedAssets': 'TRACKED ASSETS',
     'dashboard.trackedAssetsDescription': 'In your watchlist',
+    'dashboard.averagePurchasePrice': 'AVERAGE PURCHASE PRICE',
     'dashboard.marketPrice': 'CURRENT PRICE',
     'dashboard.trend24h': 'TREND',
     'dashboard.trendCollecting': 'Collecting data',
@@ -793,6 +802,7 @@ export const messages = {
       'Reference rate: 1 EUR = {rate} USD · updated {date} (Frankfurter/ECB).',
     'settings.currencyRateUnavailable':
       'The EUR/USD rate could not be loaded; USD is temporarily unavailable.',
+    'settings.currencySaved': 'Reference currency updated.',
     'settings.currencySaveError': 'Could not save the reference currency.',
     'settings.dateFormat': 'Date format',
     'settings.dateFormatDescription': 'Date format used in transaction history.',
@@ -1009,12 +1019,18 @@ export const messages = {
     'operation.averageCost': 'Estimated average cost',
     'operation.quoteUnavailable':
       'A reliable quote could not be fetched for this asset and date. The transaction was not saved.',
+    'operation.manualPriceToggle': 'Enter the price manually',
+    'operation.manualPriceEditToggle': 'Change the price manually',
+    'operation.manualPriceDescription':
+      'Use this when no quote is available or you need to record a different price.',
+    'operation.manualPriceNote': 'Manually entered price; stored as an EUR amount.',
+    'operation.manualPriceInvalid': 'Enter a manual price greater than zero.',
     'operation.spotQuoteNote': 'Market quote captured at {date} UTC.',
     'operation.dailyQuoteNote': 'CoinGecko daily snapshot from {date} UTC.',
     'operation.quoteLegacyNote':
       'Recorded historical price; quote source information is unavailable.',
     'operation.quotedAssetDateLocked':
-      'Asset and date stay fixed to preserve the price quote’s traceability.',
+      'Asset, date, and recorded price stay fixed to preserve traceability.',
     'operation.fee': 'Fee',
     'operation.notes': 'Notes (optional)',
     'operation.notesPlaceholder': 'Exchange, reference…',

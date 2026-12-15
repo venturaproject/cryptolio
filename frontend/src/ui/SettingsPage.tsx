@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
+  ArrowRightLeft,
   Bell,
   Camera,
   Check,
@@ -539,34 +540,40 @@ export default function SettingsPage({
                 </select>
                 <Languages size={15} />
               </label>
-              <label className="settings-select-row">
-                <span>
-                  <b>{t('settings.currency')}</b>
-                  <small>{t('settings.currencyDescription')}</small>
-                </span>
-                <Select value={currency} onValueChange={(value) => setCurrency(value as Currency)}>
-                  <SelectTrigger className="w-[140px]">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={Currency.EUR}>EUR (€)</SelectItem>
-                    <SelectItem value={Currency.USD} disabled={!eurUsdRate}>
-                      USD ($)
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <SlidersHorizontal size={15} />
-              </label>
-              {currency === Currency.USD && (
-                <p className="settings-currency-rate">
-                  {eurUsdRate && eurUsdRateDate
-                    ? t('settings.currencyRateNote', {
-                        rate: eurUsdRate.toFixed(4),
-                        date: eurUsdRateDate,
-                      })
-                    : t('settings.currencyRateUnavailable')}
-                </p>
-              )}
+              <div className="settings-currency-setting">
+                <label className="settings-select-row">
+                  <span>
+                    <b>{t('settings.currency')}</b>
+                    <small>{t('settings.currencyDescription')}</small>
+                  </span>
+                  <Select
+                    value={currency}
+                    onValueChange={(value) => setCurrency(value as Currency)}
+                  >
+                    <SelectTrigger className="w-[140px]">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value={Currency.EUR}>EUR (€)</SelectItem>
+                      <SelectItem value={Currency.USD} disabled={!eurUsdRate}>
+                        USD ($)
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <SlidersHorizontal size={15} />
+                </label>
+                {currency === Currency.USD && (
+                  <small className="settings-currency-rate">
+                    <ArrowRightLeft size={12} aria-hidden="true" />
+                    {eurUsdRate && eurUsdRateDate
+                      ? t('settings.currencyRateNote', {
+                          rate: eurUsdRate.toFixed(4),
+                          date: eurUsdRateDate,
+                        })
+                      : t('settings.currencyRateUnavailable')}
+                  </small>
+                )}
+              </div>
               <label className="settings-select-row">
                 <span>
                   <b>{t('settings.dateFormat')}</b>

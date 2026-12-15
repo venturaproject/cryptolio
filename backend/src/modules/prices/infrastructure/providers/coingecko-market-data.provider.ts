@@ -166,7 +166,8 @@ export class CoinGeckoMarketDataProvider
     const url = new URL(
       `https://api.coingecko.com/api/v3/coins/${encodeURIComponent(coinId)}/history`,
     );
-    url.searchParams.set('date', date);
+    const [year, month, day] = date.split('-');
+    url.searchParams.set('date', `${day}-${month}-${year}`);
     url.searchParams.set('localization', 'false');
     const response = await fetch(url, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) throw new Error(`CoinGecko historical quote returned ${response.status}`);
