@@ -12,17 +12,55 @@ TanStack Query for server state, and TanStack Table for data tables.
 
 ```text
 frontend/src/
-├── main.tsx                 React entrypoint and shared providers
-├── ui/App.tsx               authenticated shell and current page composition
-├── ui/                      page UI and styling
-├── components/ui/           reusable shadcn-style primitives
-├── i18n/                    translations and language context
-└── lib/                     shared utilities
+├── main.tsx                     React entrypoint and shared providers
+├── app/                         application shell, routing, and page composition
+├── pages/                       route-level screens, grouped by feature
+│   ├── admin/
+│   ├── assets/
+│   ├── auth/
+│   ├── dashboard/
+│   ├── operations/
+│   ├── settings/
+│   └── mcp/
+├── components/
+│   ├── ui/                      reusable shadcn-style primitives
+│   ├── layout/                  shared application chrome
+│   └── <feature>/               cohesive feature-level UI
+├── hooks/                       reusable state and behavior, grouped by concern
+├── i18n/                        translations and language context
+└── lib/                         shared utilities
 ```
 
 Keep UI primitives reusable and in `components/ui`; keep feature-specific
 presentation and behavior with the relevant feature. Do not copy Tenders domain
 features that have no Cryptolio equivalent.
+
+## Architecture and responsibilities
+
+- `app/` owns the application shell, top-level routing/navigation, and
+  coordination between pages. Keep it focused on composition; do not let it
+  become the home for large page trees, feature workflows, or domain logic.
+- `pages/<feature>/` owns route-level screens and page composition. Pages may
+  connect feature components and receive data/actions through typed props, but
+  should not duplicate shared workflows.
+- `components/<feature>/` owns cohesive, reusable UI within a feature. Put
+  generic design primitives in `components/ui/`, not feature-specific controls.
+- `hooks/` owns reusable stateful behavior and feature workflows. Keep hooks
+  focused on one concern, expose a clear typed API, and keep presentation markup
+  in pages/components. For example, operation editor state, quote queries, and
+  create/edit actions belong together in an operation-editor hook rather than
+  expanding the application shell.
+- Keep types close to the feature that owns them. Promote a type to a shared
+  location only when multiple unrelated features genuinely depend on it.
+- Prefer cohesive extractions over moving a large block unchanged into another
+  oversized component or hook. Split by responsibility and make dependencies
+  explicit through props or hook arguments.
+- Treat refactors as behavior-preserving unless a behavior change is requested.
+  Preserve route behavior, loading/error states, validation, accessibility,
+  localization, and API semantics; avoid unrelated visual or data-flow changes.
+- Keep server state in TanStack Query where practical. Do not introduce a
+  manually synchronized duplicate of query-backed data; invalidate or update
+  the relevant query after mutations.
 
 ## Reference and visual fidelity
 

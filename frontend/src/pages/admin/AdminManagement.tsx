@@ -23,7 +23,7 @@ import {
 } from '@tanstack/react-table';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { useI18n } from '../i18n/context';
+import { useI18n } from '@/i18n/context';
 import {
   Table,
   TableBody,
@@ -31,13 +31,13 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from '../components/ui/table';
-import { Tabs, TabsList, TabsTrigger } from '../components/ui/tabs';
-import { Checkbox } from '../components/ui/checkbox';
-import { Button } from '../components/ui/button';
-import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
-import { DataTablePagination } from '../components/data-table/data-table-pagination';
-import { DataTableViewOptions } from '../components/data-table/data-table-view-options';
+} from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Button } from '@/components/ui/button';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { DataTablePagination } from '@/components/data-table/data-table-pagination';
+import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
 import {
   Card,
   CardContent,
@@ -45,12 +45,12 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from '../components/ui/card';
-import { StatCard } from '../components/dashboard/stat-card';
-import { AdminUserEditPage } from './AdminUserEditPage';
-import { AdminAccessEditPage } from './AdminAccessEditPage';
-import AdminApiClientsTab from './AdminApiClientsTab';
-import { ConfirmActionDialog } from '../components/ui/confirm-action-dialog';
+} from '@/components/ui/card';
+import { StatCard } from '@/components/dashboard/stat-card';
+import { AdminUserEditPage } from '@/pages/admin/AdminUserEditPage';
+import { AdminAccessEditPage } from '@/pages/admin/AdminAccessEditPage';
+import AdminApiClientsTab from '@/pages/admin/AdminApiClientsTab';
+import { ConfirmActionDialog } from '@/components/ui/confirm-action-dialog';
 
 type Resource = 'users' | 'api-clients' | 'roles' | 'permissions';
 type UserRecord = {

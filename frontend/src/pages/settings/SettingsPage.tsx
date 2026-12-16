@@ -12,23 +12,23 @@ import {
   Shield,
   SlidersHorizontal,
 } from 'lucide-react';
-import type { Language } from '../i18n/translations';
-import { useI18n } from '../i18n/context';
-import { Separator } from '../components/ui/separator';
+import type { Language } from '@/i18n/translations';
+import { useI18n } from '@/i18n/context';
+import { Separator } from '@/components/ui/separator';
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from '../components/ui/select';
-import { Avatar, AvatarFallback, AvatarImage } from '../components/ui/avatar';
-import { Label } from '../components/ui/label';
-import { RadioGroup, RadioGroupItem } from '../components/ui/radio-group';
-import { Button } from '../components/ui/button';
+} from '@/components/ui/select';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
+import { Label } from '@/components/ui/label';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
-import { Currency } from '../domain/currency';
+import { Currency } from '@/domain/currency';
 
 type SettingsSection =
   | 'profile'

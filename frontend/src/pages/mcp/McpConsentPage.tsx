@@ -1,8 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useLocation } from 'react-router-dom';
 import { ArrowUpRight, Check, LoaderCircle, LockKeyhole, Coins } from 'lucide-react';
-import { Badge } from '../components/ui/badge';
-import { Button } from '../components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   Card,
   CardContent,
@@ -10,8 +10,8 @@ import {
   CardFooter,
   CardHeader,
   CardTitle,
-} from '../components/ui/card';
-import { useI18n } from '../i18n/context';
+} from '@/components/ui/card';
+import { useI18n } from '@/i18n/context';
 
 type ConsentDetails = {
   clientName: string;

@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react';
 import { ChevronLeft, Loader2, ShieldCheck } from 'lucide-react';
 import { toast } from 'sonner';
-import { useI18n } from '../i18n/context';
-import { Button } from '../components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
+import { useI18n } from '@/i18n/context';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 type Permission = { id: string; name: string; description: string };
 type RecordData = {
