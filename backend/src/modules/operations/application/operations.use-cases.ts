@@ -1,8 +1,16 @@
 import type { HistoricalMarketDataProvider } from '../../prices/application/ports/historical-market-data.provider';
 import type { OperationsRepository } from './ports/operations.repository';
 import { OperationsError } from './operations.error';
+import { parsePurchasesCsv, type ParsedPurchaseCsvRow } from './purchases-csv';
 
 export type OperationsActor = { id: string; isAdmin: boolean };
+
+const normalizeDecimal = (value: string) => {
+  const [integer, fraction = ''] = value.split('.');
+  const normalizedInteger = integer.replace(/^0+(?=\d)/, '');
+  const normalizedFraction = fraction.replace(/0+$/, '');
+  return normalizedFraction ? `${normalizedInteger}.${normalizedFraction}` : normalizedInteger;
+};
 
 export class OperationsUseCases {
   constructor(
@@ -144,6 +152,93 @@ export class OperationsUseCases {
     });
   }
 
+  async previewPurchaseImport(actor: OperationsActor, csv: string) {
+    const parsed = parsePurchasesCsv(csv);
+    if (parsed.errors.length) {
+      return {
+        errors: parsed.errors,
+        rows: [],
+        validCount: 0,
+        invalidCount: 0,
+        duplicateCount: 0,
+      };
+    }
+
+    const [existing, types] = await Promise.all([
+      this.repository.findOperations(actor.id, false),
+      this.repository.findTypes(actor.id, false),
+    ]);
+    const symbols = [...new Set(parsed.rows.map((row) => row.symbol))];
+    const decimalsBySymbol = new Map(
+      await Promise.all(
+        symbols.map(
+          async (symbol) =>
+            [symbol, await this.repository.allowedDecimals(actor.id, symbol)] as const,
+        ),
+      ),
+    );
+    const buyTypeCodes = new Set(
+      types.filter((type) => type.effect === 'BUY').map((type) => type.code),
+    );
+    const buyType = types.find(
+      (type) => type.effect === 'BUY' && type.isDefault && type.ownerId === actor.id,
+    );
+    const seen = new Set(
+      existing
+        .filter((operation) => buyTypeCodes.has(operation.type))
+        .map((operation) => this.purchaseSignature(operation)),
+    );
+    const rows = parsed.rows.map((row) => {
+      const rowErrors = this.validatePurchaseCsvRow(row, decimalsBySymbol.get(row.symbol) ?? 0);
+      const signature = this.purchaseSignature(row);
+      const duplicate = rowErrors.length === 0 && seen.has(signature);
+      if (rowErrors.length === 0) seen.add(signature);
+      return { ...row, errors: rowErrors, duplicate };
+    });
+    const missingBuyType = rows.length > 0 && !buyType;
+    return {
+      errors: missingBuyType ? ['CSV_BUY_TYPE_UNAVAILABLE'] : [],
+      rows,
+      validCount: rows.filter((row) => row.errors.length === 0 && !row.duplicate).length,
+      invalidCount: rows.filter((row) => row.errors.length > 0).length,
+      duplicateCount: rows.filter((row) => row.duplicate).length,
+    };
+  }
+
+  async importPurchaseCsv(actor: OperationsActor, csv: string, includePotentialDuplicates = false) {
+    const preview = await this.previewPurchaseImport(actor, csv);
+    if (preview.errors.length || preview.invalidCount > 0)
+      throw new OperationsError('OPERATION_IMPORT_INVALID', 400);
+
+    const types = await this.repository.findTypes(actor.id, false);
+    const buyType = types.find(
+      (type) => type.effect === 'BUY' && type.isDefault && type.ownerId === actor.id,
+    );
+    if (!buyType) throw new OperationsError('OPERATION_IMPORT_TYPE_UNAVAILABLE', 400);
+
+    const importableRows = preview.rows.filter(
+      (row) => includePotentialDuplicates || !row.duplicate,
+    );
+    const saved = await this.repository.saveOperations(
+      importableRows.map((row) => ({
+        type: buyType.code,
+        ownerId: actor.id,
+        symbol: row.symbol,
+        date: row.date,
+        quantity: row.quantity,
+        unitPriceEur: row.unitPriceEur,
+        priceQuotedAt: null,
+        priceQuoteSource: 'manual',
+        feeEur: row.feeEur,
+        notes: row.notes,
+      })),
+    );
+    return {
+      importedCount: saved.length,
+      skippedDuplicates: includePotentialDuplicates ? 0 : preview.duplicateCount,
+    };
+  }
+
   async update(
     actor: OperationsActor,
     id: string,
@@ -240,5 +335,35 @@ export class OperationsUseCases {
 
   private validUnitPrice(value: number) {
     return Number.isFinite(value) && value > 0 && value < 1e12;
+  }
+
+  private validatePurchaseCsvRow(row: ParsedPurchaseCsvRow, decimals: number) {
+    const errors: string[] = [];
+    if (!this.validDate(row.date)) errors.push('DATE_INVALID');
+    if (!this.validSymbol(row.symbol)) errors.push('SYMBOL_INVALID');
+    if (!/^\d+(?:\.\d+)?$/.test(row.quantity)) errors.push('QUANTITY_INVALID');
+    else if (!this.validQuantity(row.quantity, decimals)) errors.push('QUANTITY_INVALID');
+    if (!/^\d+(?:\.\d{1,12})?$/.test(row.unitPriceEur)) errors.push('PRICE_INVALID');
+    else if (!this.validUnitPrice(Number(row.unitPriceEur))) errors.push('PRICE_INVALID');
+    if (!/^\d+(?:\.\d{1,6})?$/.test(row.feeEur) || !this.validFee(row.feeEur))
+      errors.push('FEE_INVALID');
+    if (row.notes.length > 2000) errors.push('NOTES_TOO_LONG');
+    return errors;
+  }
+
+  private purchaseSignature(row: {
+    symbol: string;
+    date: string;
+    quantity: string;
+    unitPriceEur: string;
+    feeEur: string;
+  }) {
+    return [
+      row.symbol.toUpperCase(),
+      row.date,
+      normalizeDecimal(row.quantity),
+      normalizeDecimal(row.unitPriceEur),
+      normalizeDecimal(row.feeEur),
+    ].join(':');
   }
 }

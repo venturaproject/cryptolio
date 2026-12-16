@@ -4,6 +4,13 @@ export class ListOperationsQuery {
   constructor(readonly actor: OperationsActor) {}
 }
 
+export class PreviewPurchaseImportQuery {
+  constructor(
+    readonly actor: OperationsActor,
+    readonly csv: string,
+  ) {}
+}
+
 export class ListOperationTypesQuery {
   constructor(readonly actor: OperationsActor) {}
 }
@@ -45,6 +52,14 @@ export class CreateOperationCommand {
       feeEur?: string;
       notes?: string;
     },
+  ) {}
+}
+
+export class ImportPurchasesCommand {
+  constructor(
+    readonly actor: OperationsActor,
+    readonly csv: string,
+    readonly includePotentialDuplicates: boolean,
   ) {}
 }
 

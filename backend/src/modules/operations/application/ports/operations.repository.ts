@@ -33,6 +33,7 @@ export interface OperationsRepository {
   findOperations(ownerId: string, includeAllOwners: boolean): Promise<OperationRecord[]>;
   findOperation(id: string): Promise<OperationRecord | null>;
   saveOperation(operation: Partial<OperationRecord>): Promise<OperationRecord>;
+  saveOperations(operations: Partial<OperationRecord>[]): Promise<OperationRecord[]>;
   deleteOperation(id: string): Promise<boolean>;
   findTypes(ownerId: string, includeAllOwners: boolean): Promise<OperationTypeRecord[]>;
   findType(code: string): Promise<OperationTypeRecord | null>;

@@ -35,6 +35,8 @@ persistence. The frontend consumes same-origin API endpoints.
 
 - Record and edit operations with asset, date, quantity, unit price, fees, and
   notes.
+- Import purchases from a CSV template with row validation and duplicate
+  detection before saving.
 - Capture historical CoinGecko prices when available, or explicitly enter a
   manual price when the provider cannot supply one.
 - View holdings, estimated portfolio value, average purchase cost, and price
@@ -127,6 +129,10 @@ If no reliable quote is available, the form allows an explicit manual price.
 Manual prices are stored in EUR and marked as manually entered. Editing an
 operation preserves its asset, date, and price unless the user chooses to change
 the price manually.
+
+Purchases can also be imported from CSV. The import preview validates rows and
+flags possible duplicates before saving; the template uses ISO dates and EUR
+amounts.
 
 The operations view compares purchase prices with current market prices. This
 is not tax advice or lot-based realized profit/loss accounting for sales.

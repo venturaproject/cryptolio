@@ -30,6 +30,7 @@ import {
   ChevronLeft,
   TrendingUp,
   TrendingDown,
+  Upload,
 } from 'lucide-react';
 // Vite applies these stylesheets through intentional side-effect imports.
 // oxlint-disable-next-line import/no-unassigned-import
@@ -99,6 +100,7 @@ import {
 } from '../components/ui/select';
 import { AssetSelector, type CryptoAssetOption } from '../components/operations/asset-selector';
 import { OperationPriceComparison } from '../components/operations/operation-price-comparison';
+import { ImportPurchasesDialog } from '../components/operations/import-purchases-dialog';
 import {
   OperationFilters,
   type OperationFilterValues,
@@ -429,6 +431,7 @@ function AppContent() {
   const [todayUtc] = useState(() => new Date().toISOString().slice(0, 10));
   const [editingOperation, setEditingOperation] = useState<Operation | null>(null);
   const [creatingOperation, setCreatingOperation] = useState(false);
+  const [importPurchasesOpen, setImportPurchasesOpen] = useState(false);
   const [manualPriceEnabled, setManualPriceEnabled] = useState(false);
   const [manualUnitPriceInput, setManualUnitPriceInput] = useState('');
   const [error, setError] = useState('');
@@ -1077,11 +1080,22 @@ function AppContent() {
     autoResetPageIndex: false,
     initialState: { pagination: { pageSize: 10 } },
   });
-  const availableOperationTypes = operationTypes.filter((type) =>
-    editingOperation
-      ? type.ownerId === (editingOperation.ownerId ?? null)
-      : type.ownerId === user?.id,
-  );
+  const availableOperationTypes = editingOperation
+    ? operationTypes.filter((type) => {
+        const isCurrentType = type.code === editingOperation.type;
+        const belongsToOperationOwner = type.ownerId === (editingOperation.ownerId ?? null);
+        const duplicatesCurrentDefault =
+          !isCurrentType &&
+          type.isDefault &&
+          operationTypes.some(
+            (candidate) =>
+              candidate.code === editingOperation.type &&
+              candidate.isDefault &&
+              candidate.effect === type.effect,
+          );
+        return (belongsToOperationOwner || isCurrentType) && !duplicatesCurrentDefault;
+      })
+    : operationTypes.filter((type) => type.ownerId === user?.id);
   const navTo = (id: string, setting?: 'profile' | 'account' | 'application') => {
     const section = setting ?? 'profile';
     if (id === 'settings') setSettingsSection(section);
@@ -2311,6 +2325,11 @@ function AppContent() {
                 )}
                 {activeNav === 'operations' && (
                   <>
+                    <ImportPurchasesDialog
+                      open={importPurchasesOpen}
+                      onOpenChange={setImportPurchasesOpen}
+                      onImported={() => void load()}
+                    />
                     <section
                       id="operations"
                       className="flex flex-col gap-4 pt-3 sm:flex-row sm:items-end sm:justify-between"
@@ -2379,6 +2398,10 @@ function AppContent() {
                         />
                       </label>
                       <div className="flex shrink-0 items-center gap-2">
+                        <Button variant="outline" onClick={() => setImportPurchasesOpen(true)}>
+                          <Upload className="size-4" />
+                          {t('operation.importAction')}
+                        </Button>
                         <OperationFilters
                           values={operationFilters}
                           types={operationTypes}

@@ -45,6 +45,16 @@ export class CreateOperationDto {
   notes?: string;
 }
 
+export class ImportPurchasesDto {
+  @IsString()
+  @MaxLength(150_000)
+  csv!: string;
+
+  @IsOptional()
+  @IsBoolean()
+  includePotentialDuplicates?: boolean;
+}
+
 export class UpdateOperationDto {
   @IsOptional()
   @IsString()

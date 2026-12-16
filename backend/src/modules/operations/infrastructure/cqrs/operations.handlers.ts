@@ -4,8 +4,10 @@ import {
   CreateOperationTypeCommand,
   DeleteOperationCommand,
   GetAssetPreferencesQuery,
+  ImportPurchasesCommand,
   ListOperationTypesQuery,
   ListOperationsQuery,
+  PreviewPurchaseImportQuery,
   SaveAssetPreferencesCommand,
   UpdateOperationCommand,
   UpdateOperationTypeCommand,
@@ -17,6 +19,14 @@ export class ListOperationsHandler implements IQueryHandler<ListOperationsQuery>
   constructor(private readonly useCases: OperationsUseCases) {}
   execute(query: ListOperationsQuery) {
     return this.useCases.list(query.actor);
+  }
+}
+
+@QueryHandler(PreviewPurchaseImportQuery)
+export class PreviewPurchaseImportHandler implements IQueryHandler<PreviewPurchaseImportQuery> {
+  constructor(private readonly useCases: OperationsUseCases) {}
+  execute(query: PreviewPurchaseImportQuery) {
+    return this.useCases.previewPurchaseImport(query.actor, query.csv);
   }
 }
 
@@ -65,6 +75,18 @@ export class CreateOperationHandler implements ICommandHandler<CreateOperationCo
   constructor(private readonly useCases: OperationsUseCases) {}
   execute(command: CreateOperationCommand) {
     return this.useCases.create(command.actor, command.input);
+  }
+}
+
+@CommandHandler(ImportPurchasesCommand)
+export class ImportPurchasesHandler implements ICommandHandler<ImportPurchasesCommand> {
+  constructor(private readonly useCases: OperationsUseCases) {}
+  execute(command: ImportPurchasesCommand) {
+    return this.useCases.importPurchaseCsv(
+      command.actor,
+      command.csv,
+      command.includePotentialDuplicates,
+    );
   }
 }
 

@@ -142,6 +142,80 @@ test('editing an operation can replace its price with a manual EUR amount', asyn
   assert.equal(saved[0].priceQuotedAt, null);
 });
 
+test('purchase CSV preview marks exact matches against existing operations as duplicates', async () => {
+  const { useCases, existingOperation } = createHarness({
+    findOperations: async () => [existingOperation],
+    findTypes: async () => [{ code: 'buy', effect: 'BUY', ownerId: 'owner-1', isDefault: true }],
+  });
+
+  const preview = await useCases.previewPurchaseImport(
+    { id: 'owner-1', isAdmin: false },
+    [
+      'date,symbol,quantity,unitPriceEur,feeEur,notes',
+      '2026-01-01,BTC,2,100.00,0,',
+      '2026-01-02,BTC,1,10,0,new purchase',
+    ].join('\n'),
+  );
+
+  assert.equal(preview.validCount, 1);
+  assert.equal(preview.duplicateCount, 1);
+  assert.equal(preview.invalidCount, 0);
+  assert.equal(preview.rows[0].duplicate, true);
+});
+
+test('purchase CSV import skips duplicates and stores new purchases with manual provenance', async () => {
+  const imported = [];
+  const { useCases, existingOperation } = createHarness({
+    findOperations: async () => [existingOperation],
+    findTypes: async () => [{ code: 'buy', effect: 'BUY', ownerId: 'owner-1', isDefault: true }],
+    saveOperations: async (operations) => {
+      imported.push(...operations);
+      return operations;
+    },
+  });
+
+  const result = await useCases.importPurchaseCsv(
+    { id: 'owner-1', isAdmin: false },
+    [
+      'date,symbol,quantity,unitPriceEur,feeEur,notes',
+      '2026-01-01,BTC,2,100.00,0,duplicate',
+      '2026-01-02,ETH,0.5,2000,1.25,exchange import',
+    ].join('\n'),
+  );
+
+  assert.deepEqual(result, { importedCount: 1, skippedDuplicates: 1 });
+  assert.equal(imported[0].type, 'buy');
+  assert.equal(imported[0].ownerId, 'owner-1');
+  assert.equal(imported[0].symbol, 'ETH');
+  assert.equal(imported[0].priceQuoteSource, 'manual');
+  assert.equal(imported[0].priceQuotedAt, null);
+});
+
+test('purchase CSV import rejects invalid rows without writing a partial batch', async () => {
+  let saveCalled = false;
+  const { useCases } = createHarness({
+    findOperations: async () => [],
+    findTypes: async () => [{ code: 'buy', effect: 'BUY', ownerId: 'owner-1', isDefault: true }],
+    saveOperations: async () => {
+      saveCalled = true;
+      return [];
+    },
+  });
+
+  await assert.rejects(
+    useCases.importPurchaseCsv(
+      { id: 'owner-1', isAdmin: false },
+      [
+        'date,symbol,quantity,unitPriceEur,feeEur,notes',
+        '2026-01-02,BTC,1,100,0,valid',
+        'not-a-date,BTC,1,100,0,invalid',
+      ].join('\n'),
+    ),
+    (error) => error instanceof OperationsError && error.code === 'OPERATION_IMPORT_INVALID',
+  );
+  assert.equal(saveCalled, false);
+});
+
 test('update hides operations belonging to another owner', async () => {
   const { existingOperation } = createHarness();
   const { useCases } = createHarness({

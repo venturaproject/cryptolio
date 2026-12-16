@@ -61,6 +61,17 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
     return toOperationRecord(await this.operations.save(this.operations.create(operation)));
   }
 
+  async saveOperations(operations: Partial<OperationRecord>[]) {
+    if (!operations.length) return [];
+    return this.operations.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Operation);
+      const saved = await repository.save(
+        operations.map((operation) => repository.create(operation)),
+      );
+      return saved.map(toOperationRecord);
+    });
+  }
+
   async deleteOperation(id: string) {
     const result = await this.operations.delete(id);
     return (result.affected ?? 0) > 0;

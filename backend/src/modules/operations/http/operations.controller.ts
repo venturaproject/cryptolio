@@ -24,8 +24,10 @@ import {
   CreateOperationTypeCommand,
   DeleteOperationCommand,
   GetAssetPreferencesQuery,
+  ImportPurchasesCommand,
   ListOperationTypesQuery,
   ListOperationsQuery,
+  PreviewPurchaseImportQuery,
   SaveAssetPreferencesCommand,
   UpdateOperationCommand,
   UpdateOperationTypeCommand,
@@ -34,6 +36,7 @@ import { OperationsError } from '../application/operations.error';
 import {
   AssetPreferencesDto,
   CreateOperationDto,
+  ImportPurchasesDto,
   OperationTypeDto,
   UpdateOperationDto,
 } from './operations.dto';
@@ -85,6 +88,26 @@ export class OperationsController {
           ),
         )
       : operations;
+  }
+
+  @Post('import/preview')
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  previewPurchaseImport(@Req() request: Request, @Body() body: ImportPurchasesDto) {
+    return this.queries.execute(new PreviewPurchaseImportQuery(this.actor(request), body.csv));
+  }
+
+  @Post('import')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  importPurchases(@Req() request: Request, @Body() body: ImportPurchasesDto) {
+    return this.dispatch(
+      this.commands.execute(
+        new ImportPurchasesCommand(
+          this.actor(request),
+          body.csv,
+          body.includePotentialDuplicates === true,
+        ),
+      ),
+    );
   }
 
   @Get('asset-preferences')
