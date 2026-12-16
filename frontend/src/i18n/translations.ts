@@ -512,8 +512,8 @@ export const messages = {
     'operation.dailyQuoteNote': 'Snapshot diario de CoinGecko del {date} UTC.',
     'operation.quoteLegacyNote':
       'Precio histórico registrado; no hay información del origen de la cotización.',
-    'operation.quotedAssetDateLocked':
-      'El activo, la fecha y el precio registrado se conservan para mantener la trazabilidad.',
+    'operation.quotedAssetDateEditableNote':
+      'Puedes cambiar la fecha; el activo y el precio registrado se mantienen.',
     'operation.fee': 'Comisión',
     'operation.notes': 'Notas (opcional)',
     'operation.notesPlaceholder': 'Exchange, referencia…',
@@ -1098,8 +1098,8 @@ export const messages = {
     'operation.dailyQuoteNote': 'CoinGecko daily snapshot from {date} UTC.',
     'operation.quoteLegacyNote':
       'Recorded historical price; quote source information is unavailable.',
-    'operation.quotedAssetDateLocked':
-      'Asset, date, and recorded price stay fixed to preserve traceability.',
+    'operation.quotedAssetDateEditableNote':
+      'You can change the date; the asset and recorded price will be kept.',
     'operation.fee': 'Fee',
     'operation.notes': 'Notes (optional)',
     'operation.notesPlaceholder': 'Exchange, reference…',

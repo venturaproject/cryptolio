@@ -524,6 +524,12 @@ function AppContent() {
   const formOperationEffect =
     operationTypes.find((type) => type.code === form.type)?.effect ??
     (form.type === 'BUY' ? 'BUY' : 'SELL');
+  const formOperationTypeName =
+    operationTypes.find((type) => type.code === form.type)?.name ??
+    (formOperationEffect === 'BUY' ? t('dashboard.buy') : t('dashboard.sell'));
+  const formTotal =
+    (Number(form.quantity) || 0) * (Number(displayedUnitPrice) || 0) +
+    (formOperationEffect === 'BUY' ? 1 : -1) * (Number(feeEurInput) || 0);
   const load = useCallback(
     async (refreshQuotes = false) => {
       try {
@@ -795,6 +801,7 @@ function AppContent() {
           editingOperation
             ? {
                 type: form.type,
+                date: form.date,
                 quantity: form.quantity,
                 ...(manualPriceEnabled
                   ? { manualPrice: true, unitPriceEur: displayedUnitPrice }
@@ -1367,7 +1374,7 @@ function AppContent() {
                       <CardTitle>{t('operation.detailsTitle')}</CardTitle>
                       <CardDescription>{t('operation.dialogDescription')}</CardDescription>
                     </CardHeader>
-                    <CardContent className="grid gap-5 sm:grid-cols-2">
+                    <CardContent className="grid items-start gap-5 sm:grid-cols-2">
                       <label className="grid gap-2 text-sm font-medium">
                         {t('operation.type')}
                         <Select
@@ -1415,12 +1422,11 @@ function AppContent() {
                         {t('operation.date')}
                         <DatePicker
                           value={form.date}
-                          disabled={!!editingOperation}
                           onChange={(date) => setForm({ ...form, date })}
                         />
                         {editingOperation && (
                           <small className="font-normal text-muted-foreground">
-                            {t('operation.quotedAssetDateLocked')}
+                            {t('operation.quotedAssetDateEditableNote')}
                           </small>
                         )}
                       </label>
@@ -1578,6 +1584,23 @@ function AppContent() {
                       <CardTitle>{t('operation.summaryTitle')}</CardTitle>
                     </CardHeader>
                     <CardContent className="space-y-4 text-sm">
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="text-muted-foreground">{t('operation.type')}</p>
+                          <p className="font-semibold">{formOperationTypeName}</p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">{t('operation.date')}</p>
+                          <p className="font-semibold">
+                            {form.date
+                              ? new Date(`${form.date}T12:00:00`).toLocaleDateString(
+                                  language === 'es' ? 'es-ES' : 'en-US',
+                                  { day: '2-digit', month: 'short', year: 'numeric' },
+                                )
+                              : '—'}
+                          </p>
+                        </div>
+                      </div>
                       <div>
                         <p className="text-muted-foreground">{t('operation.asset')}</p>
                         <div className="mt-1 flex items-center gap-3">
@@ -1602,14 +1625,25 @@ function AppContent() {
                         <p className="text-muted-foreground">{t('operation.quantity')}</p>
                         <p className="font-semibold">{form.quantity || '—'}</p>
                       </div>
+                      <div className="grid grid-cols-2 gap-3">
+                        <div>
+                          <p className="text-muted-foreground">{t('operation.unitPrice')}</p>
+                          <p className="font-semibold">
+                            {Number(displayedUnitPrice) > 0
+                              ? formatCurrency(Number(displayedUnitPrice))
+                              : '—'}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-muted-foreground">{t('operation.fee')}</p>
+                          <p className="font-semibold">
+                            {formatCurrency(Number(feeEurInput) || 0)}
+                          </p>
+                        </div>
+                      </div>
                       <div>
                         <p className="text-muted-foreground">{t('operation.total')}</p>
-                        <p className="text-lg font-bold">
-                          {formatCurrency(
-                            (Number(form.quantity) || 0) * (Number(displayedUnitPrice) || 0) +
-                              (Number(feeEurInput) || 0),
-                          )}
-                        </p>
+                        <p className="text-lg font-bold">{formatCurrency(formTotal)}</p>
                       </div>
                       {formOperationEffect === 'BUY' && (
                         <div className="rounded-md border bg-muted/20 p-3 sm:col-span-2">

@@ -244,6 +244,7 @@ export class OperationsUseCases {
     id: string,
     input: {
       type?: string;
+      date?: string;
       quantity?: string;
       manualPrice?: boolean;
       unitPriceEur?: string;
@@ -255,6 +256,7 @@ export class OperationsUseCases {
     if (!operation || (operation.ownerId !== actor.id && !actor.isAdmin))
       throw new OperationsError('OPERATION_NOT_FOUND', 404);
     const updatedType = input.type ?? operation.type;
+    const date = input.date ?? operation.date;
     const quantity = input.quantity ?? operation.quantity;
     const fee = input.feeEur ?? operation.feeEur;
     const notes = input.notes ?? operation.notes;
@@ -267,7 +269,7 @@ export class OperationsUseCases {
       !type ||
       !typeBelongsToOwner ||
       !this.validSymbol(operation.symbol) ||
-      !this.validDate(operation.date) ||
+      !this.validDate(date) ||
       !this.validQuantity(quantity, decimals) ||
       !this.validFee(fee) ||
       (input.manualPrice &&
@@ -288,6 +290,7 @@ export class OperationsUseCases {
           }
         : {}),
       type: type.code,
+      date,
       quantity,
       feeEur: fee,
       notes,

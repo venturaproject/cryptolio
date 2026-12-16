@@ -129,6 +129,30 @@ test('editing an operation preserves its existing historical quote', async () =>
   assert.equal(saved[0].quantity, '3');
 });
 
+test('editing an operation can change its date while preserving its recorded price', async () => {
+  const { useCases, saved, existingOperation } = createHarness();
+
+  await useCases.update({ id: 'owner-1', isAdmin: false }, existingOperation.id, {
+    date: '2026-01-03',
+  });
+
+  assert.equal(saved[0].date, '2026-01-03');
+  assert.equal(saved[0].unitPriceEur, existingOperation.unitPriceEur);
+  assert.equal(saved[0].priceQuoteSource, existingOperation.priceQuoteSource);
+  assert.equal(saved[0].priceQuotedAt, existingOperation.priceQuotedAt);
+});
+
+test('editing an operation rejects an invalid date', async () => {
+  const { useCases, existingOperation } = createHarness();
+
+  await assert.rejects(
+    useCases.update({ id: 'owner-1', isAdmin: false }, existingOperation.id, {
+      date: '2026-02-30',
+    }),
+    (error) => error instanceof OperationsError && error.code === 'OPERATION_INPUT_INVALID',
+  );
+});
+
 test('editing an operation can replace its price with a manual EUR amount', async () => {
   const { useCases, saved, existingOperation } = createHarness();
 
