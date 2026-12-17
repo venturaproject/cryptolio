@@ -30,6 +30,7 @@ test('calculates holdings, performance, composition, and monthly activity', () =
     ],
     [{ symbol: 'BTC', priceEur: '4' }],
     new Date('2026-06-15T12:00:00Z'),
+    6,
   );
 
   assert.equal(summary.value, 32);
@@ -54,6 +55,61 @@ test('calculates holdings, performance, composition, and monthly activity', () =
     { key: '2026-06', buys: 21, sells: 6 },
   );
   assert.equal(summary.monthlyActivity.length, 6);
+});
+
+test('monthly activity includes earlier operations when a longer period is requested', () => {
+  const summary = calculatePortfolioSummary(
+    [
+      {
+        id: 'buy-xrp',
+        symbol: 'XRP',
+        type: 'BUY',
+        date: '2026-01-22',
+        quantity: '305',
+        unitPriceEur: '2.885331347729',
+        feeEur: '0',
+      },
+    ],
+    [],
+    [],
+    new Date('2026-12-17T12:00:00Z'),
+    12,
+  );
+
+  assert.equal(summary.monthlyActivity.length, 12);
+  assert.deepEqual(summary.monthlyActivity[0], {
+    key: '2026-01',
+    buys: 305 * 2.885331347729,
+    sells: 0,
+  });
+  assert.deepEqual(summary.monthlyActivity.at(-1), {
+    key: '2026-12',
+    buys: 0,
+    sells: 0,
+  });
+});
+
+test('monthly activity defaults to all history from the first operation', () => {
+  const summary = calculatePortfolioSummary(
+    [
+      {
+        id: 'buy-xrp',
+        symbol: 'XRP',
+        type: 'BUY',
+        date: '2026-01-22',
+        quantity: '305',
+        unitPriceEur: '2',
+        feeEur: '0',
+      },
+    ],
+    [],
+    [],
+    new Date('2026-12-17T12:00:00Z'),
+  );
+
+  assert.equal(summary.monthlyActivity.length, 12);
+  assert.equal(summary.monthlyActivity[0].key, '2026-01');
+  assert.equal(summary.monthlyActivity.at(-1).key, '2026-12');
 });
 
 test('keeps composition based on cost when a market quote is unavailable', () => {

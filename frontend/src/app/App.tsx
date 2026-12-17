@@ -336,12 +336,13 @@ function AppContent() {
   const [importPurchasesOpen, setImportPurchasesOpen] = useState(false);
   const [pendingSignOut, setPendingSignOut] = useState(false);
   const [error, setError] = useState('');
+  const [activityMonths, setActivityMonths] = useState<6 | 12 | 24 | 'all'>('all');
   const portfolioSummaryQuery = useQuery({
-    queryKey: ['portfolio', 'summary', user?.id],
+    queryKey: ['portfolio', 'summary', user?.id, activityMonths],
     enabled: authenticated,
     refetchInterval: 60_000,
     queryFn: async () => {
-      const response = await fetch('/api/portfolio/summary');
+      const response = await fetch(`/api/portfolio/summary?months=${activityMonths}`);
       if (!response.ok) throw new Error('PORTFOLIO_SUMMARY_UNAVAILABLE');
       return (await response.json()) as PortfolioSummary;
     },
@@ -657,7 +658,7 @@ function AppContent() {
       ...month,
       label: new Date(`${month.key}-01T12:00:00`).toLocaleDateString(
         language === 'es' ? 'es-ES' : 'en-US',
-        { month: 'short' },
+        activityMonths === 6 ? { month: 'short' } : { month: 'short', year: '2-digit' },
       ),
     })) ?? [];
   const value = portfolio?.value ?? 0;
@@ -1152,6 +1153,8 @@ function AppContent() {
                     quoteHistory={quoteHistory}
                     prices={prices.prices}
                     operationsByMonth={operationsByMonth}
+                    activityMonths={activityMonths}
+                    onActivityMonthsChange={setActivityMonths}
                     pricesRefreshing={pricesRefreshing}
                     formatCurrency={formatCurrency}
                     formatPortfolioCurrency={formatPortfolioCurrency}

@@ -31,6 +31,8 @@ export function DashboardPage({
   quoteHistory,
   prices,
   operationsByMonth,
+  activityMonths,
+  onActivityMonthsChange,
   pricesRefreshing,
   formatCurrency,
   formatPortfolioCurrency,
@@ -52,6 +54,8 @@ export function DashboardPage({
   quoteHistory: Record<string, Array<{ capturedAt: string; priceEur: number }>>;
   prices: Record<string, number | null>;
   operationsByMonth: MonthlyActivity[];
+  activityMonths: 6 | 12 | 24 | 'all';
+  onActivityMonthsChange: (months: 6 | 12 | 24 | 'all') => void;
   pricesRefreshing: boolean;
   formatCurrency: (value: number) => string;
   formatPortfolioCurrency: (value: number) => string;
@@ -277,11 +281,18 @@ export function DashboardPage({
       <section className="grid gap-4 xl:grid-cols-2">
         <OperationVolumeChart
           data={operationsByMonth}
+          months={activityMonths}
+          onMonthsChange={onActivityMonthsChange}
           title={t('dashboard.operationVolume')}
           description={t('dashboard.operationVolumeDescription')}
           buyLabel={t('dashboard.buy')}
           sellLabel={t('dashboard.sell')}
           emptyLabel={t('dashboard.operationVolumeEmpty')}
+          periodLabel={t('dashboard.activityPeriod')}
+          period6Label={t('dashboard.activity6Months')}
+          period12Label={t('dashboard.activity12Months')}
+          period24Label={t('dashboard.activity24Months')}
+          periodAllLabel={t('dashboard.activityAll')}
           formatValue={formatPortfolioCurrency}
         />
         <FeaturedNewsCard

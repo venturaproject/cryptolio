@@ -7,6 +7,10 @@ export class GetPortfolioSummaryHandler implements IQueryHandler<GetPortfolioSum
   constructor(private readonly getPortfolioSummary: GetPortfolioSummary) {}
 
   execute(query: GetPortfolioSummaryQuery) {
-    return this.getPortfolioSummary.execute(query.ownerId, query.includeAllOwners);
+    return this.getPortfolioSummary.execute(
+      query.ownerId,
+      query.includeAllOwners,
+      query.activityMonths,
+    );
   }
 }

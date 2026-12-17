@@ -11,6 +11,7 @@ export type PortfolioOperation = {
 export type PortfolioOperationType = { code: string; effect: 'BUY' | 'SELL' };
 
 export type PortfolioQuote = { symbol: string; priceEur: string | null };
+export type PortfolioActivityMonths = 6 | 12 | 24 | 'all';
 
 export type PortfolioSummary = {
   holdings: Array<{
@@ -42,6 +43,7 @@ export function calculatePortfolioSummary(
   types: PortfolioOperationType[],
   quotes: PortfolioQuote[],
   now: Date,
+  activityMonths: PortfolioActivityMonths = 'all',
 ): PortfolioSummary {
   const effects = new Map(types.map(({ code, effect }) => [code, effect]));
   const positions = new Map<string, { quantity: number; invested: number }>();
@@ -111,8 +113,22 @@ export function calculatePortfolioSummary(
       compositionTotal > 0 ? (holding.compositionAmount / compositionTotal) * 100 : 0;
   }
 
-  const monthlyActivity = Array.from({ length: 6 }, (_, index) => {
-    const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5 + index, 1));
+  const firstOperationMonth = operations.reduce(
+    (earliest, operation) => {
+      const key = operation.date.slice(0, 7);
+      return key < earliest ? key : earliest;
+    },
+    `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, '0')}`,
+  );
+  const [firstYear, firstMonth] = firstOperationMonth.split('-').map(Number);
+  const monthCount =
+    activityMonths === 'all'
+      ? (now.getUTCFullYear() - firstYear) * 12 + now.getUTCMonth() - (firstMonth - 1) + 1
+      : activityMonths;
+  const monthlyActivity = Array.from({ length: monthCount }, (_, index) => {
+    const month = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - monthCount + 1 + index, 1),
+    );
     return {
       key: `${month.getUTCFullYear()}-${String(month.getUTCMonth() + 1).padStart(2, '0')}`,
       buys: 0,

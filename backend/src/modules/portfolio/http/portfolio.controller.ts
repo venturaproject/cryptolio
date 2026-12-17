@@ -1,4 +1,12 @@
-import { Controller, Get, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import {
+  BadRequestException,
+  Controller,
+  Get,
+  Query,
+  Req,
+  UnauthorizedException,
+  UseGuards,
+} from '@nestjs/common';
 import { QueryBus } from '@nestjs/cqrs';
 import type { Request } from 'express';
 import { readSession, SessionGuard } from '../../auth.module';
@@ -14,12 +22,25 @@ export class PortfolioController {
   ) {}
 
   @Get('summary')
-  async summary(@Req() request: Request) {
+  async summary(@Req() request: Request, @Query('months') months = 'all') {
     const session = readSession(request);
     if (!session) throw new UnauthorizedException();
+    const activityMonths = months === 'all' ? 'all' : Number(months);
+    if (
+      activityMonths !== 'all' &&
+      activityMonths !== 6 &&
+      activityMonths !== 12 &&
+      activityMonths !== 24
+    ) {
+      throw new BadRequestException('PORTFOLIO_ACTIVITY_MONTHS_INVALID');
+    }
     const [summary, currency] = await Promise.all([
       this.queries.execute(
-        new GetPortfolioSummaryQuery(session.id, session.roles.includes('admin')),
+        new GetPortfolioSummaryQuery(
+          session.id,
+          session.roles.includes('admin'),
+          activityMonths as 6 | 12 | 24 | 'all',
+        ),
       ),
       this.currencyPresentation.context(session.id),
     ]);
