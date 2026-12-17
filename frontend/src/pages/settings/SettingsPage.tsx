@@ -9,6 +9,7 @@ import {
   Languages,
   Monitor,
   Palette,
+  Plus,
   Shield,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -29,6 +30,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
 import { QRCodeSVG } from 'qrcode.react';
 import { Currency } from '@/domain/currency';
+import { AssetSelector, type CryptoAssetOption } from '@/components/operations/asset-selector';
 
 type SettingsSection =
   | 'profile'
@@ -57,6 +59,7 @@ type SettingsPageProps = {
   setCurrency: (currency: Currency) => void;
   eurUsdRate: number | null;
   eurUsdRateDate: string | null;
+  coinCatalog: CryptoAssetOption[];
   initialSection?: SettingsSection;
 };
 
@@ -83,6 +86,7 @@ export default function SettingsPage({
   setCurrency,
   eurUsdRate,
   eurUsdRateDate,
+  coinCatalog,
 }: SettingsPageProps) {
   const { t, language } = useI18n();
   const [section, setSection] = useState<SettingsSection>(initialSection);
@@ -112,6 +116,7 @@ export default function SettingsPage({
       return ['BTC', 'ETH', 'DOGE', 'SOL'];
     }
   });
+  const [assetToAdd, setAssetToAdd] = useState('');
   const title = sections.find((item) => item.id === section)!;
   const isAdmin = user?.roles.includes('admin') ?? false;
 
@@ -211,6 +216,12 @@ export default function SettingsPage({
     setTracked(updated);
     localStorage.setItem('crypto-tracked-assets', JSON.stringify(updated));
     window.dispatchEvent(new CustomEvent('crypto-assets-updated', { detail: updated }));
+    toast.success(t(enabled ? 'settings.assetTracked' : 'settings.assetUntracked', { symbol }));
+  }
+  function addTrackedAsset() {
+    if (!assetToAdd || tracked.includes(assetToAdd)) return;
+    updateAssets(assetToAdd, true);
+    setAssetToAdd('');
   }
   function changeTheme(value: string) {
     setTheme(value as 'light' | 'dark' | 'system');
@@ -703,19 +714,38 @@ export default function SettingsPage({
                   <b>{t('settings.quoteAssets')}</b>
                   <p>{t('settings.quoteAssetsDescription')}</p>
                 </div>
-                {['BTC', 'ETH', 'DOGE', 'SOL'].map((symbol) => (
+                <div className="mb-3 grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <AssetSelector
+                    value={assetToAdd}
+                    coins={coinCatalog}
+                    personalSymbols={tracked}
+                    onChange={setAssetToAdd}
+                  />
+                  <Button
+                    type="button"
+                    className="min-h-9"
+                    disabled={!assetToAdd || tracked.includes(assetToAdd)}
+                    onClick={addTrackedAsset}
+                  >
+                    <Plus className="size-4" />
+                    {t('settings.addAsset')}
+                  </Button>
+                </div>
+                {tracked.map((symbol) => (
                   <label key={symbol}>
                     <span>
                       {symbol}
-                      <small>{t(`asset.${symbol}` as never)}</small>
+                      <small>
+                        {coinCatalog.find((coin) => coin.symbol === symbol)?.name ??
+                          t(`asset.${symbol}` as never)}
+                      </small>
                     </span>
-                    <input
-                      type="checkbox"
-                      checked={tracked.includes(symbol)}
-                      onChange={(event) => updateAssets(symbol, event.target.checked)}
-                    />
+                    <input type="checkbox" checked onChange={() => updateAssets(symbol, false)} />
                   </label>
                 ))}
+                {!tracked.length && (
+                  <p className="settings-note">{t('settings.noTrackedAssets')}</p>
+                )}
               </div>
               {isAdmin && (
                 <div className="settings-assets-select">

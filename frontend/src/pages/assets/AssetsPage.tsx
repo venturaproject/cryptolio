@@ -9,17 +9,9 @@ import {
 } from 'lucide-react';
 import { useI18n } from '@/i18n/context';
 import { StatCard } from '@/components/dashboard/stat-card';
-import { OperationPriceComparison } from '@/components/operations/operation-price-comparison';
+import { AssetsTable, type AssetsTableRow } from '@/components/assets/assets-table';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table';
 
 export type AssetHolding = {
   symbol: string;
@@ -74,6 +66,23 @@ export function AssetsPage({
   const { t, language } = useI18n();
   const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
   const locale = language === 'es' ? 'es-ES' : 'en-US';
+  const visibleSymbols = [...new Set([...trackedSymbols, ...holdings.map(({ symbol }) => symbol)])];
+  const assetRows: AssetsTableRow[] = visibleSymbols.map((symbol) => {
+    const holding = holdingsBySymbol.get(symbol);
+    const euroQuote = prices[symbol];
+    return {
+      symbol,
+      name: assetName(symbol),
+      logoUrl: assetLogo(symbol),
+      marketPrice: euroQuote == null ? null : euroQuote * currencyMultiplier,
+      averageCost: holding?.averageCost ?? null,
+      quantity: holding?.quantity ?? null,
+      gain: holding?.gain ?? null,
+      averageCostDifference: holding?.averageCostDifference ?? null,
+      averageCostChangePercent: holding?.averageCostChangePercent ?? null,
+      currentValue: holding?.currentValue ?? null,
+    };
+  });
 
   return (
     <>
@@ -126,98 +135,15 @@ export function AssetsPage({
       <Card>
         <CardHeader>
           <CardTitle>{t('dashboard.watchlist')}</CardTitle>
-          <CardDescription>{t('dashboard.watchlistDescription')}</CardDescription>
+          <CardDescription>{t('dashboard.assetsWatchlistDescription')}</CardDescription>
         </CardHeader>
-        <CardContent>
-          {trackedSymbols.length ? (
-            <div className="overflow-x-auto">
-              <Table className="min-w-[1280px] table-fixed">
-                <TableHeader>
-                  <TableRow>
-                    <TableHead className="w-[24%]">{t('dashboard.operationAsset')}</TableHead>
-                    <TableHead className="w-[16%]">{t('dashboard.marketPrice')}</TableHead>
-                    <TableHead className="w-[17%]">{t('dashboard.averagePurchasePrice')}</TableHead>
-                    <TableHead className="w-[12%]">{t('dashboard.quantity')}</TableHead>
-                    <TableHead className="w-[19%]">{t('dashboard.estimatedGain')}</TableHead>
-                    <TableHead className="w-[12%] text-right">
-                      {t('dashboard.positionValue')}
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {trackedSymbols.map((symbol) => {
-                    const holding = holdingsBySymbol.get(symbol);
-                    const euroQuote = prices[symbol];
-                    const quote = euroQuote == null ? null : euroQuote * currencyMultiplier;
-                    const estimatedGain = holding?.gain ?? null;
-                    return (
-                      <TableRow key={symbol}>
-                        <TableCell>
-                          <div className="flex items-center gap-3">
-                            {assetLogo(symbol) ? (
-                              <img
-                                src={assetLogo(symbol)!}
-                                alt=""
-                                className="size-8 rounded-full"
-                              />
-                            ) : (
-                              <span className={`coin-mark small ${symbol.toLowerCase()}`}>
-                                {symbol.slice(0, 1)}
-                              </span>
-                            )}
-                            <span>
-                              <b>{assetName(symbol)}</b>
-                              <span className="ml-2 text-xs text-muted-foreground">{symbol}</span>
-                            </span>
-                          </div>
-                        </TableCell>
-                        <TableCell>{quote == null ? '—' : formatSelectedCurrency(quote)}</TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {holding ? formatPortfolioCurrency(holding.averageCost) : '—'}
-                        </TableCell>
-                        <TableCell>
-                          {holding ? quantityFmt.format(holding.quantity) : '—'}
-                        </TableCell>
-                        <TableCell className="whitespace-nowrap">
-                          {holding && quote != null && estimatedGain !== null ? (
-                            <div className="flex min-w-0 items-center gap-3">
-                              <OperationPriceComparison
-                                purchasePrice={holding.averageCost}
-                                currentPrice={quote}
-                                difference={holding.averageCostDifference ?? 0}
-                                percent={holding.averageCostChangePercent ?? 0}
-                                purchaseLabel={t('operation.averageCost')}
-                                currentLabel={t('operation.currentQuote')}
-                                changeLabel={t('dashboard.estimatedGain')}
-                                formatValue={formatPortfolioCurrency}
-                                locale={locale}
-                              />
-                              <p
-                                className={`whitespace-nowrap text-xs font-medium tabular-nums ${
-                                  estimatedGain >= 0
-                                    ? 'text-emerald-600 dark:text-emerald-400'
-                                    : 'text-rose-600 dark:text-rose-400'
-                                }`}
-                              >
-                                {estimatedGain > 0 ? '+' : ''}
-                                {formatPortfolioCurrency(estimatedGain)}
-                              </p>
-                            </div>
-                          ) : (
-                            '—'
-                          )}
-                        </TableCell>
-                        <TableCell className="text-right font-semibold">
-                          {holding && quote != null
-                            ? formatPortfolioCurrency(holding.currentValue ?? 0)
-                            : '—'}
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </TableBody>
-              </Table>
-            </div>
+        <CardContent className="space-y-4">
+          {visibleSymbols.length ? (
+            <AssetsTable
+              rows={assetRows}
+              formatPortfolioCurrency={formatPortfolioCurrency}
+              formatSelectedCurrency={formatSelectedCurrency}
+            />
           ) : (
             <div className="py-10 text-center">
               <p className="font-medium">{t('dashboard.watchlistEmpty')}</p>
@@ -239,7 +165,7 @@ export function AssetsPage({
         </CardHeader>
         <CardContent>
           {holdings.length ? (
-            <div className="grid gap-x-8 sm:grid-cols-2">
+            <div className="grid grid-cols-2 gap-x-4 sm:gap-x-8">
               {holdings.map((holding, index) => {
                 const {
                   symbol,

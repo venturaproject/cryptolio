@@ -1,7 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { BrowserRouter, useLocation, useNavigate } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  RouterProvider,
+  useBlocker,
+  useLocation,
+  useNavigate,
+} from 'react-router-dom';
 import {
   Bell,
   Check,
@@ -60,6 +66,7 @@ import { LoginPage, type UserInfo } from '@/pages/auth/LoginPage';
 import { AssetsPage } from '@/pages/assets/AssetsPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { useOperationEditor } from '@/hooks/use-operation-editor';
+import { AppProviders } from './AppProviders';
 
 type Operation = OperationsPageOperation;
 type OperationType = OperationTypeOption;
@@ -130,6 +137,10 @@ function routeFromPath(pathname: string) {
   return { nav: 'overview' };
 }
 
+function isOperationEditorPath(pathname: string) {
+  return pathname === '/operations/new' || /^\/operations\/[^/]+\/edit$/.test(pathname);
+}
+
 function initialCurrency(): Currency {
   return localStorage.getItem('cryptolio-currency') === Currency.USD ? Currency.USD : Currency.EUR;
 }
@@ -165,17 +176,24 @@ function HeaderSidebarToggle({ label }: { label: string }) {
 }
 
 export default function App() {
-  return (
-    <BrowserRouter>
-      <AppRouter />
-    </BrowserRouter>
-  );
+  return <RouterProvider router={appRouter} />;
 }
 
 function AppRouter() {
   const location = useLocation();
   return location.pathname === '/oauth/consent' ? <McpConsentPage /> : <AppContent />;
 }
+
+const appRouter = createBrowserRouter([
+  {
+    path: '*',
+    element: (
+      <AppProviders>
+        <AppRouter />
+      </AppProviders>
+    ),
+  },
+]);
 
 function AppContent() {
   const { t, language, setLanguage } = useI18n();
@@ -278,6 +296,7 @@ function AppContent() {
       return defaults;
     }
   });
+  const skipTrackedRefresh = useRef(false);
   const [operationTypes, setOperationTypes] = useState<OperationType[]>([]);
   const [prices, setPrices] = useState<Prices>({ prices: {}, updatedAt: null });
   const [quoteHistory, setQuoteHistory] = useState<Record<string, QuotePoint[]>>({});
@@ -315,9 +334,10 @@ function AppContent() {
   const [notificationUnread, setNotificationUnread] = useState(false);
   const [pricesRefreshing, setPricesRefreshing] = useState(false);
   const [importPurchasesOpen, setImportPurchasesOpen] = useState(false);
+  const [pendingSignOut, setPendingSignOut] = useState(false);
   const [error, setError] = useState('');
   const portfolioSummaryQuery = useQuery({
-    queryKey: ['portfolio', 'summary'],
+    queryKey: ['portfolio', 'summary', user?.id],
     enabled: authenticated,
     refetchInterval: 60_000,
     queryFn: async () => {
@@ -347,7 +367,7 @@ function AppContent() {
     }
   }, [portfolioSummaryQuery.data, queryClient]);
   const load = useCallback(
-    async (refreshQuotes = false) => {
+    async (refreshQuotes = false, additionalSymbols: string[] = []) => {
       try {
         const ops = await fetch('/api/operations').then((r) => {
           if (!r.ok) throw Error();
@@ -359,7 +379,13 @@ function AppContent() {
           return r.json();
         })) as OperationType[];
         setOperationTypes(types);
-        const symbols = [...new Set([...trackedSymbols, ...ops.map((o: Operation) => o.symbol)])];
+        const symbols = [
+          ...new Set([
+            ...trackedSymbols,
+            ...additionalSymbols,
+            ...ops.map((o: Operation) => o.symbol),
+          ]),
+        ];
         if (refreshQuotes) setPricesRefreshing(true);
         const response = refreshQuotes
           ? await fetch('/api/prices/refresh', {
@@ -444,7 +470,14 @@ function AppContent() {
     startEditType,
     closeOperationEditor,
     resetEditingOperation,
+    initializeNewOperation,
   } = operationEditor;
+  const blocker = useBlocker(
+    ({ currentLocation, nextLocation }) =>
+      operationEditor.isDirty &&
+      isOperationEditorPath(currentLocation.pathname) &&
+      nextLocation.pathname !== currentLocation.pathname,
+  );
   const refreshWatchlist = useCallback(async () => {
     const symbols = [...new Set([...trackedSymbols, ...operations.map(({ symbol }) => symbol)])]
       .slice(0, 50)
@@ -495,6 +528,10 @@ function AppContent() {
     return () => window.removeEventListener('crypto-avatar-updated', updateAvatar);
   }, []);
   useEffect(() => {
+    if (skipTrackedRefresh.current) {
+      skipTrackedRefresh.current = false;
+      return;
+    }
     if (authenticated) void load();
   }, [authenticated, trackedSymbols, load]);
   useEffect(() => {
@@ -519,12 +556,16 @@ function AppContent() {
   useEffect(() => {
     const updateTracked = (event: Event) => {
       const symbols = (event as CustomEvent<string[]>).detail;
-      if (Array.isArray(symbols))
-        setTrackedSymbols([...new Set(symbols.map((symbol) => symbol.toUpperCase()))]);
+      if (Array.isArray(symbols)) {
+        const normalizedSymbols = [...new Set(symbols.map((symbol) => symbol.toUpperCase()))];
+        skipTrackedRefresh.current = true;
+        setTrackedSymbols(normalizedSymbols);
+        void load(true, normalizedSymbols);
+      }
     };
     window.addEventListener('crypto-assets-updated', updateTracked);
     return () => window.removeEventListener('crypto-assets-updated', updateTracked);
-  }, []);
+  }, [load]);
   useEffect(() => {
     if (!authenticated || coinCatalog.length) return;
     fetch('/api/prices/catalog')
@@ -579,8 +620,7 @@ function AppContent() {
     setActiveNav(route.nav);
     if ('section' in route && route.section) setSettingsSection(route.section);
     if ('create' in route && route.create) {
-      setEditingOperation(null);
-      setCreatingOperation(true);
+      if (!creatingOperation) initializeNewOperation();
       return;
     }
     if ('operationId' in route) {
@@ -598,6 +638,8 @@ function AppContent() {
     location.pathname,
     navigate,
     operations,
+    creatingOperation,
+    initializeNewOperation,
     resetEditingOperation,
     setCreatingOperation,
     setEditingOperation,
@@ -821,8 +863,6 @@ function AppContent() {
     : operationTypes.filter((type) => type.ownerId === user?.id);
   const navTo = (id: string, setting?: 'profile' | 'account' | 'application') => {
     const section = setting ?? 'profile';
-    if (id === 'settings') setSettingsSection(section);
-    setActiveNav(id);
     const paths: Record<string, string> = {
       overview: '/',
       operations: '/operations',
@@ -834,11 +874,19 @@ function AppContent() {
     };
     navigate(paths[id] ?? '/');
   };
-  const signOut = async () => {
+  const completeSignOut = async (navigateAfter = true) => {
     await fetch('/api/v1/auth/logout', { method: 'POST' });
     setUser(null);
     setAuthenticated(false);
-    navigate('/');
+    if (navigateAfter) navigate('/');
+  };
+  const signOut = async () => {
+    if (operationEditor.isDirty) {
+      setPendingSignOut(true);
+      navigate('/');
+      return;
+    }
+    await completeSignOut();
   };
   const isAdmin = user?.roles.includes('admin') ?? false;
   const selectedTheme = localStorage.getItem('crypto-theme') ?? 'light';
@@ -1043,6 +1091,7 @@ function AppContent() {
                 setCurrency={updateDisplayCurrency}
                 eurUsdRate={eurUsdRate}
                 eurUsdRateDate={eurUsdRateData?.date ?? null}
+                coinCatalog={coinCatalog}
               />
             ) : activeNav === 'users' && isAdmin ? (
               <AdminManagement />
@@ -1215,6 +1264,28 @@ function AppContent() {
           if (!open && !deletePending) setDeleteSelectedOpen(false);
         }}
         onConfirm={() => void removeSelectedOperations()}
+      />
+      <ConfirmActionDialog
+        open={blocker.state === 'blocked'}
+        title={t('operation.unsavedChangesTitle')}
+        description={t('operation.unsavedChangesDescription')}
+        cancelLabel={t('operation.keepEditing')}
+        confirmLabel={t('operation.discardChanges')}
+        onOpenChange={(open) => {
+          if (!open && blocker.state === 'blocked') {
+            blocker.reset();
+            setPendingSignOut(false);
+          }
+        }}
+        onConfirm={() => {
+          if (blocker.state === 'blocked') {
+            blocker.proceed();
+            if (pendingSignOut) {
+              setPendingSignOut(false);
+              void completeSignOut(false);
+            }
+          }
+        }}
       />
     </div>
   );

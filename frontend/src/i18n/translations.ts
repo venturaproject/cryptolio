@@ -147,6 +147,8 @@ export const messages = {
     'dashboard.watchlist': 'Cotizaciones seguidas',
     'dashboard.watchlistDescription':
       'Precios en euros y evolución del periodo disponible (máx. 24 h).',
+    'dashboard.searchAssets': 'Buscar activos…',
+    'dashboard.assetsWatchlistDescription': 'Activos seguidos y monedas que ya tienes en cartera.',
     'dashboard.watchlistEmpty': 'Todavía no sigues ningún activo.',
     'dashboard.watchlistSetupHint':
       'Añade activos desde Configuración para ver aquí sus cotizaciones.',
@@ -280,7 +282,11 @@ export const messages = {
     'settings.quoteCurrency': 'Divisa de cotización',
     'settings.quoteAssets': 'Activos seguidos',
     'settings.quoteAssetsDescription':
-      'Monedas que se muestran en el resumen y en el panel de mercado.',
+      'Elige monedas para seguir. Las posiciones con saldo aparecen siempre en Activos.',
+    'settings.addAsset': 'Añadir activo',
+    'settings.noTrackedAssets': 'No sigues ningún activo todavía.',
+    'settings.assetTracked': '{symbol} añadido a activos seguidos.',
+    'settings.assetUntracked': '{symbol} eliminado de activos seguidos.',
     'settings.quoteSource':
       'Las cotizaciones se solicitan desde el servidor; las claves del proveedor no se exponen al navegador.',
     'settings.newsFrequency': 'Frecuencia de noticias',
@@ -520,6 +526,11 @@ export const messages = {
     'operation.cancel': 'Cancelar',
     'operation.save': 'Guardar operación',
     'operation.saveError': 'No se pudo guardar la operación. Revisa los datos.',
+    'operation.unsavedChangesTitle': 'Cambios sin guardar',
+    'operation.unsavedChangesDescription':
+      'Si sales ahora, perderás los cambios de esta operación. ¿Quieres descartarlos?',
+    'operation.keepEditing': 'Seguir editando',
+    'operation.discardChanges': 'Descartar cambios',
     'login.eyebrow': 'TU ESPACIO DE INVERSIÓN',
     'login.headline': 'Tu cartera cripto, con claridad.',
     'login.description':
@@ -742,6 +753,9 @@ export const messages = {
     'dashboard.recentActivityDescription': 'Latest movements in your portfolio.',
     'dashboard.watchlist': 'Tracked quotes',
     'dashboard.watchlistDescription': 'Prices in euros and available trend (up to 24h).',
+    'dashboard.searchAssets': 'Search assets…',
+    'dashboard.assetsWatchlistDescription':
+      'Tracked assets and coins currently held in your portfolio.',
     'dashboard.watchlistEmpty': 'You are not tracking any assets yet.',
     'dashboard.watchlistSetupHint': 'Add assets in Settings to see their quotes here.',
     'dashboard.viewAssets': 'View assets',
@@ -868,7 +882,12 @@ export const messages = {
     'settings.quoteProviderName': 'CryptoCompare',
     'settings.quoteCurrency': 'Quote currency',
     'settings.quoteAssets': 'Tracked assets',
-    'settings.quoteAssetsDescription': 'Coins displayed in the overview and market panel.',
+    'settings.quoteAssetsDescription':
+      'Choose coins to track. Assets with a balance always appear on the Assets page.',
+    'settings.addAsset': 'Add asset',
+    'settings.noTrackedAssets': 'You are not tracking any assets yet.',
+    'settings.assetTracked': '{symbol} added to tracked assets.',
+    'settings.assetUntracked': '{symbol} removed from tracked assets.',
     'settings.quoteSource':
       'Prices are requested by the server; provider keys are never exposed to the browser.',
     'settings.newsFrequency': 'News update frequency',
@@ -1106,6 +1125,11 @@ export const messages = {
     'operation.cancel': 'Cancel',
     'operation.save': 'Save transaction',
     'operation.saveError': 'Could not save the transaction. Check the details.',
+    'operation.unsavedChangesTitle': 'Unsaved changes',
+    'operation.unsavedChangesDescription':
+      'If you leave now, you will lose the changes to this transaction. Do you want to discard them?',
+    'operation.keepEditing': 'Keep editing',
+    'operation.discardChanges': 'Discard changes',
     'login.eyebrow': 'YOUR INVESTMENT WORKSPACE',
     'login.headline': 'Your crypto portfolio, clearly.',
     'login.description':

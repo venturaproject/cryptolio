@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { NavigateFunction } from 'react-router-dom';
 import { useI18n } from '@/i18n/context';
@@ -14,6 +14,20 @@ import type {
 import type { OperationsPageOperation } from '@/pages/operations/types';
 
 type OperationType = OperationTypeOption;
+
+function serializeDraft(
+  form: OperationEditorForm,
+  feeEurInput: string,
+  manualPriceEnabled: boolean,
+  manualUnitPriceInput: string,
+) {
+  return JSON.stringify({
+    form,
+    feeEurInput,
+    manualPriceEnabled,
+    manualUnitPriceInput: manualPriceEnabled ? manualUnitPriceInput : '',
+  });
+}
 
 export function useOperationEditor({
   operationTypes,
@@ -58,6 +72,22 @@ export function useOperationEditor({
     notes: '',
   }));
   const [feeEurInput, setFeeEurInput] = useState('0');
+  const [savedDraft, setSavedDraft] = useState(() =>
+    serializeDraft(form, feeEurInput, manualPriceEnabled, manualUnitPriceInput),
+  );
+  const currentDraft = serializeDraft(form, feeEurInput, manualPriceEnabled, manualUnitPriceInput);
+  const isDirty = (creatingOperation || editingOperation !== null) && currentDraft !== savedDraft;
+
+  useEffect(() => {
+    if (!isDirty) return;
+    const warnBeforeUnload = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = '';
+    };
+    window.addEventListener('beforeunload', warnBeforeUnload);
+    return () => window.removeEventListener('beforeunload', warnBeforeUnload);
+  }, [isDirty]);
+
   const operationQuoteQuery = useQuery<OperationEditorQuote>({
     queryKey: ['prices', 'operation-quote', form.symbol, form.date],
     enabled:
@@ -96,6 +126,27 @@ export function useOperationEditor({
         : String(operationQuoteQuery.data.priceEur);
   const currentOperationPrice =
     currentOperationQuoteQuery.data?.priceEur ?? prices[form.symbol] ?? null;
+
+  const initializeNewOperation = useCallback(() => {
+    const nextForm = {
+      type: operationTypes.find((type) => type.effect === 'BUY')?.code ?? 'BUY',
+      symbol: 'DOGE',
+      date: new Date().toISOString().slice(0, 10),
+      quantity: '',
+      unitPriceEur: '',
+      notes: '',
+    };
+    setSavedDraft(serializeDraft(nextForm, '0', false, ''));
+    setEditingOperation(null);
+    setCreatingOperation(true);
+    setManualPriceEnabled(false);
+    setManualUnitPriceInput('');
+    setForm(nextForm);
+    setFeeEurInput('0');
+    setManageTypes(false);
+    setEditingType(null);
+    setError('');
+  }, [operationTypes, setError]);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -151,6 +202,7 @@ export function useOperationEditor({
       setError(t('operation.saveError'));
       return;
     }
+    setSavedDraft(serializeDraft(form, feeEur, manualPriceEnabled, manualUnitPriceInput));
     setCreatingOperation(false);
     setEditingOperation(null);
     navigate('/operations');
@@ -160,41 +212,28 @@ export function useOperationEditor({
   }
 
   function editOperation(operation: OperationsPageOperation) {
-    setCreatingOperation(false);
-    setManageTypes(false);
-    setEditingOperation(operation);
-    setManualPriceEnabled(false);
-    setManualUnitPriceInput('');
-    navigate(`/operations/${encodeURIComponent(operation.id)}/edit`);
-    setForm({
+    const nextForm = {
       type: operation.type,
       symbol: operation.symbol,
       date: operation.date,
       quantity: operation.quantity,
       unitPriceEur: operation.unitPriceEur,
       notes: operation.notes,
-    });
+    };
+    setSavedDraft(serializeDraft(nextForm, operation.feeEur, false, ''));
+    setCreatingOperation(false);
+    setManageTypes(false);
+    setEditingOperation(operation);
+    setManualPriceEnabled(false);
+    setManualUnitPriceInput('');
+    navigate(`/operations/${encodeURIComponent(operation.id)}/edit`);
+    setForm(nextForm);
     setFeeEurInput(operation.feeEur);
   }
 
   function createOperation() {
-    setEditingOperation(null);
-    setCreatingOperation(true);
-    setManualPriceEnabled(false);
-    setManualUnitPriceInput('');
+    initializeNewOperation();
     navigate('/operations/new');
-    setError('');
-    setForm({
-      type: operationTypes.find((type) => type.effect === 'BUY')?.code ?? 'BUY',
-      symbol: 'DOGE',
-      date: new Date().toISOString().slice(0, 10),
-      quantity: '',
-      unitPriceEur: '',
-      notes: '',
-    });
-    setFeeEurInput('0');
-    setManageTypes(false);
-    setEditingType(null);
   }
 
   async function saveOperationType() {
@@ -233,26 +272,24 @@ export function useOperationEditor({
   }
 
   function closeOperationEditor() {
-    setCreatingOperation(false);
-    setManageTypes(false);
-    setEditingOperation(null);
-    setError('');
     navigate('/operations');
   }
 
   const resetEditingOperation = useCallback((operation: OperationsPageOperation) => {
-    setCreatingOperation(false);
-    setEditingOperation(operation);
-    setManualPriceEnabled(false);
-    setManualUnitPriceInput('');
-    setForm({
+    const nextForm = {
       type: operation.type,
       symbol: operation.symbol,
       date: operation.date,
       quantity: operation.quantity,
       unitPriceEur: operation.unitPriceEur,
       notes: operation.notes,
-    });
+    };
+    setSavedDraft(serializeDraft(nextForm, operation.feeEur, false, ''));
+    setCreatingOperation(false);
+    setEditingOperation(operation);
+    setManualPriceEnabled(false);
+    setManualUnitPriceInput('');
+    setForm(nextForm);
     setFeeEurInput(operation.feeEur);
   }, []);
 
@@ -279,6 +316,8 @@ export function useOperationEditor({
     currentOperationQuoteQuery,
     displayedUnitPrice,
     currentOperationPrice,
+    isDirty,
+    initializeNewOperation,
     save,
     editOperation,
     createOperation,
