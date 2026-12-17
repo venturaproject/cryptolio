@@ -57,6 +57,7 @@
       "minimatch": "^11.0.12"
     },
     "minimatch": "^11.0.12",
+    "semver": "^7.8.6",
     "multer": "^2.5.0",
     "body-parser": "^2.4.0",
     "qs": "^6.17.2"
