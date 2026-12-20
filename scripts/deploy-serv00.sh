@@ -69,7 +69,7 @@ test "${COOKIE_SECURE:-}" = true
 test -n "$AUTH_SECRET_VALUE"
 test "${#AUTH_SECRET_VALUE}" -ge 43
 test "${#BACKUP_KEY_VALUE}" -ge 32
-test "$("$NODE_BIN" --version)" = v26.13.1
+  test "$("$NODE_BIN" --version)" = v26.15.1
 HTTP_REDIRECT="$(
   curl --silent --show-error --output /dev/null --max-time 8 \
     --write-out '%{redirect_url}' "http://$DOMAIN/"

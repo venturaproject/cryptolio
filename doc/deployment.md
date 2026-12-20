@@ -8,7 +8,7 @@ same-site session cookies; no API subdomain or CORS allowlist is needed.
 | Component | Configuration |
 | --- | --- |
 | Domain | `crypto.prostiner.serv00.net` |
-| Runtime | Node.js 26.13.1 under Passenger |
+| Runtime | Node.js 26.15.1 under Passenger |
 | Passenger project | `/usr/home/prostiner/domains/crypto.prostiner.serv00.net/public_nodejs` |
 | Database | `p8232_cryptolio` on `pgsql16.serv00.com` |
 | Remote environment | `backend/.env`, mode `0600`; never copied from CI |
