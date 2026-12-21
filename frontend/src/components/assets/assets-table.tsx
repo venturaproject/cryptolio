@@ -10,7 +10,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import { ChevronsUpDown, Search } from 'lucide-react';
-import { DataTablePagination } from '@/components/data-table/data-table-pagination';
+import { DataTablePaginationFooter } from '@/components/data-table/data-table-pagination';
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
 import { OperationPriceComparison } from '@/components/operations/operation-price-comparison';
 import {
@@ -61,10 +61,12 @@ export function AssetsTable({
   rows,
   formatPortfolioCurrency,
   formatSelectedCurrency,
+  onSelectAsset,
 }: {
   rows: AssetsTableRow[];
   formatPortfolioCurrency: (value: number) => string;
   formatSelectedCurrency: (value: number) => string;
+  onSelectAsset: (symbol: string) => void;
 }) {
   const { t, language } = useI18n();
   const [search, setSearch] = useState('');
@@ -106,10 +108,14 @@ export function AssetsTable({
                   {asset.symbol.slice(0, 1)}
                 </span>
               )}
-              <span>
+              <button
+                type="button"
+                className="text-left hover:underline"
+                onClick={() => onSelectAsset(asset.symbol)}
+              >
                 <b>{asset.name}</b>
                 <span className="ml-2 text-xs text-muted-foreground">{asset.symbol}</span>
-              </span>
+              </button>
             </div>
           );
         },
@@ -189,7 +195,7 @@ export function AssetsTable({
             : '—',
       },
     ],
-    [formatPortfolioCurrency, formatSelectedCurrency, language, quantityFormat, t],
+    [formatPortfolioCurrency, formatSelectedCurrency, language, onSelectAsset, quantityFormat, t],
   );
   // TanStack Table's stateful API is intentionally used outside React Compiler memoization.
   // oxlint-disable-next-line react(incompatible-library)
@@ -274,7 +280,7 @@ export function AssetsTable({
           </TableBody>
         </Table>
       </div>
-      <DataTablePagination table={table} />
+      <DataTablePaginationFooter table={table} inset />
     </>
   );
 }

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   Eye,
   Plus,
@@ -10,8 +11,10 @@ import {
 import { useI18n } from '@/i18n/context';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { AssetsTable, type AssetsTableRow } from '@/components/assets/assets-table';
+import { AssetDetailView } from '@/components/assets/asset-detail-view';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import type { OperationsPageOperation, OperationsPageType } from '@/pages/operations/types';
 
 export type AssetHolding = {
   symbol: string;
@@ -44,6 +47,9 @@ export function AssetsPage({
   onOpenSettings,
   onCreateOperation,
   compositionColors,
+  operations,
+  operationTypes,
+  quoteHistory,
 }: {
   trackedSymbols: string[];
   holdings: AssetHolding[];
@@ -62,8 +68,12 @@ export function AssetsPage({
   onOpenSettings: () => void;
   onCreateOperation: () => void;
   compositionColors: string[];
+  operations: OperationsPageOperation[];
+  operationTypes: OperationsPageType[];
+  quoteHistory: Record<string, { capturedAt: string; priceEur: number }[]>;
 }) {
   const { t, language } = useI18n();
+  const [selectedSymbol, setSelectedSymbol] = useState<string | null>(null);
   const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
   const locale = language === 'es' ? 'es-ES' : 'en-US';
   const visibleSymbols = [...new Set([...trackedSymbols, ...holdings.map(({ symbol }) => symbol)])];
@@ -132,32 +142,51 @@ export function AssetsPage({
           sparklineColor="#8b5cf6"
         />
       </section>
-      <Card>
-        <CardHeader>
-          <CardTitle>{t('dashboard.watchlist')}</CardTitle>
-          <CardDescription>{t('dashboard.assetsWatchlistDescription')}</CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          {visibleSymbols.length ? (
-            <AssetsTable
-              rows={assetRows}
+      {selectedSymbol ? (
+        (() => {
+          const asset = assetRows.find(({ symbol }) => symbol === selectedSymbol);
+          return asset ? (
+            <AssetDetailView
+              asset={asset}
+              holding={holdingsBySymbol.get(selectedSymbol)}
+              operations={operations}
+              operationTypes={operationTypes}
+              quoteHistory={quoteHistory[selectedSymbol] ?? []}
               formatPortfolioCurrency={formatPortfolioCurrency}
               formatSelectedCurrency={formatSelectedCurrency}
+              onBack={() => setSelectedSymbol(null)}
             />
-          ) : (
-            <div className="py-10 text-center">
-              <p className="font-medium">{t('dashboard.watchlistEmpty')}</p>
-              <p className="mt-1 text-sm text-muted-foreground">
-                {t('dashboard.watchlistSetupHint')}
-              </p>
-              <Button className="mt-4" variant="outline" onClick={onOpenSettings}>
-                <Settings className="size-4" />
-                {t('nav.settings')}
-              </Button>
-            </div>
-          )}
-        </CardContent>
-      </Card>
+          ) : null;
+        })()
+      ) : (
+        <Card>
+          <CardHeader>
+            <CardTitle>{t('dashboard.watchlist')}</CardTitle>
+            <CardDescription>{t('dashboard.assetsWatchlistDescription')}</CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {visibleSymbols.length ? (
+              <AssetsTable
+                rows={assetRows}
+                formatPortfolioCurrency={formatPortfolioCurrency}
+                formatSelectedCurrency={formatSelectedCurrency}
+                onSelectAsset={setSelectedSymbol}
+              />
+            ) : (
+              <div className="py-10 text-center">
+                <p className="font-medium">{t('dashboard.watchlistEmpty')}</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('dashboard.watchlistSetupHint')}
+                </p>
+                <Button className="mt-4" variant="outline" onClick={onOpenSettings}>
+                  <Settings className="size-4" />
+                  {t('nav.settings')}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      )}
       <Card>
         <CardHeader>
           <CardTitle>{t('dashboard.composition')}</CardTitle>

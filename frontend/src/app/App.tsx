@@ -1188,6 +1188,9 @@ function AppContent() {
                     onOpenSettings={() => navTo('settings', 'application')}
                     onCreateOperation={createOperation}
                     compositionColors={portfolioCompositionColors}
+                    operations={operations}
+                    operationTypes={operationTypes}
+                    quoteHistory={quoteHistory}
                   />
                 )}
                 {activeNav === 'operations' && (

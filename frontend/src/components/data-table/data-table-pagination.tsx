@@ -1,5 +1,6 @@
 import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight } from 'lucide-react';
 import type { Table as TableInstance } from '@tanstack/react-table';
+import { CardFooter } from '../ui/card';
 import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useI18n } from '../../i18n/context';
@@ -77,5 +78,20 @@ export function DataTablePagination<TData>({ table }: { table: TableInstance<TDa
         </div>
       </div>
     </div>
+  );
+}
+
+export function DataTablePaginationFooter<TData>({
+  table,
+  inset = false,
+}: {
+  table: TableInstance<TData>;
+  inset?: boolean;
+}) {
+  const content = <DataTablePagination table={table} />;
+  return inset ? (
+    <div className="-mx-6 -mb-6 border-t px-6 py-4">{content}</div>
+  ) : (
+    <CardFooter className="border-t py-4">{content}</CardFooter>
   );
 }

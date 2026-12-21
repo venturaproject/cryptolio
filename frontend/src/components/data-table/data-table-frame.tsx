@@ -1,14 +1,7 @@
 import type { ReactNode } from 'react';
 import type { Table as TableInstance } from '@tanstack/react-table';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
-import { DataTablePagination } from '@/components/data-table/data-table-pagination';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTablePaginationFooter } from '@/components/data-table/data-table-pagination';
 
 type DataTableFrameProps<TData> = {
   table: TableInstance<TData>;
@@ -43,11 +36,7 @@ export function DataTableFrame<TData>({
           {description && <CardDescription>{description}</CardDescription>}
         </CardHeader>
         <CardContent className="space-y-4">{children}</CardContent>
-        {showPagination && (
-          <CardFooter className="border-t py-4">
-            <DataTablePagination table={table} />
-          </CardFooter>
-        )}
+        {showPagination && <DataTablePaginationFooter table={table} />}
       </Card>
     </div>
   );
