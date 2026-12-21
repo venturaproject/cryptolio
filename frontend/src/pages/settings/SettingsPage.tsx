@@ -542,13 +542,15 @@ export default function SettingsPage({
                   <b>{t('settings.displayLanguage')}</b>
                   <small>{t('settings.languageDescription')}</small>
                 </span>
-                <select
-                  value={language}
-                  onChange={(event) => setLanguage(event.target.value as Language)}
-                >
-                  <option value="es">Español</option>
-                  <option value="en">English</option>
-                </select>
+                <Select value={language} onValueChange={(value) => setLanguage(value as Language)}>
+                  <SelectTrigger className="w-full" aria-label={t('settings.displayLanguage')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="es">Español</SelectItem>
+                    <SelectItem value="en">English</SelectItem>
+                  </SelectContent>
+                </Select>
                 <Languages size={15} />
               </label>
               <div className="settings-currency-setting">
@@ -590,16 +592,21 @@ export default function SettingsPage({
                   <b>{t('settings.dateFormat')}</b>
                   <small>{t('settings.dateFormatDescription')}</small>
                 </span>
-                <select
+                <Select
                   value={dateFormat}
-                  onChange={(event) => {
-                    setDateFormat(event.target.value);
-                    localStorage.setItem('crypto-date-format', event.target.value);
+                  onValueChange={(value) => {
+                    setDateFormat(value);
+                    localStorage.setItem('crypto-date-format', value);
                   }}
                 >
-                  <option value="dmy">{t('settings.dateSpanish')}</option>
-                  <option value="ymd">{t('settings.dateInternational')}</option>
-                </select>
+                  <SelectTrigger className="w-full" aria-label={t('settings.dateFormat')}>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="dmy">{t('settings.dateSpanish')}</SelectItem>
+                    <SelectItem value="ymd">{t('settings.dateInternational')}</SelectItem>
+                  </SelectContent>
+                </Select>
                 <SlidersHorizontal size={15} />
               </label>
             </div>
@@ -755,16 +762,21 @@ export default function SettingsPage({
                   </div>
                   <label className="settings-select-row">
                     <span className="whitespace-nowrap">{t('settings.newsUpdateEvery')}</span>
-                    <select
+                    <Select
                       value={newsRefreshHours}
-                      onChange={(event) => void updateNewsFrequency(event.target.value)}
+                      onValueChange={(value) => void updateNewsFrequency(value)}
                     >
-                      {[4, 8, 12, 24].map((hours) => (
-                        <option key={hours} value={hours}>
-                          {t('settings.hours', { count: hours })}
-                        </option>
-                      ))}
-                    </select>
+                      <SelectTrigger className="w-full" aria-label={t('settings.newsFrequency')}>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {[4, 8, 12, 24].map((hours) => (
+                          <SelectItem key={hours} value={`${hours}`}>
+                            {t('settings.hours', { count: hours })}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </div>
               )}

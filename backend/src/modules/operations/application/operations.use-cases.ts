@@ -138,18 +138,21 @@ export class OperationsUseCases {
     }
     if (!this.validUnitPrice(price))
       throw new OperationsError('OPERATION_QUOTE_PRECISION_UNSUPPORTED', 503);
-    return this.repository.saveOperation({
-      type: type.code,
-      ownerId: actor.id,
-      symbol,
-      date: input.date,
-      quantity: input.quantity,
-      unitPriceEur: String(price),
-      priceQuotedAt: quotedAt,
-      priceQuoteSource: quoteSource,
-      feeEur: String(Number(fee)),
-      notes: input.notes ?? '',
-    });
+    return this.repository.saveOperation(
+      {
+        type: type.code,
+        ownerId: actor.id,
+        symbol,
+        date: input.date,
+        quantity: input.quantity,
+        unitPriceEur: String(price),
+        priceQuotedAt: quotedAt,
+        priceQuoteSource: quoteSource,
+        feeEur: String(Number(fee)),
+        notes: input.notes ?? '',
+      },
+      { actorUserId: actor.id, action: 'operation.created' },
+    );
   }
 
   async previewPurchaseImport(actor: OperationsActor, csv: string) {
@@ -232,6 +235,7 @@ export class OperationsUseCases {
         feeEur: row.feeEur,
         notes: row.notes,
       })),
+      { actorUserId: actor.id, action: 'operation.imported' },
     );
     return {
       importedCount: saved.length,
@@ -280,29 +284,32 @@ export class OperationsUseCases {
     ) {
       throw new OperationsError('OPERATION_INPUT_INVALID', 400);
     }
-    return this.repository.saveOperation({
-      ...operation,
-      ...(input.manualPrice
-        ? {
-            unitPriceEur: String(Number(input.unitPriceEur)),
-            priceQuotedAt: null,
-            priceQuoteSource: 'manual',
-          }
-        : {}),
-      type: type.code,
-      date,
-      quantity,
-      feeEur: fee,
-      notes,
-      symbol: operation.symbol.toUpperCase(),
-    });
+    return this.repository.saveOperation(
+      {
+        ...operation,
+        ...(input.manualPrice
+          ? {
+              unitPriceEur: String(Number(input.unitPriceEur)),
+              priceQuotedAt: null,
+              priceQuoteSource: 'manual',
+            }
+          : {}),
+        type: type.code,
+        date,
+        quantity,
+        feeEur: fee,
+        notes,
+        symbol: operation.symbol.toUpperCase(),
+      },
+      { actorUserId: actor.id, action: 'operation.updated' },
+    );
   }
 
   async delete(actor: OperationsActor, id: string) {
     const operation = await this.repository.findOperation(id);
     if (!operation || (operation.ownerId !== actor.id && !actor.isAdmin))
       throw new OperationsError('OPERATION_NOT_FOUND', 404);
-    return { deleted: await this.repository.deleteOperation(id) };
+    return { deleted: await this.repository.deleteOperation(id, actor.id) };
   }
 
   private validSymbol(symbol: string) {

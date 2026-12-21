@@ -274,7 +274,7 @@ export function AssetsTable({
           </TableBody>
         </Table>
       </div>
-      <DataTablePagination table={table} showSelectedCount={false} />
+      <DataTablePagination table={table} />
     </>
   );
 }

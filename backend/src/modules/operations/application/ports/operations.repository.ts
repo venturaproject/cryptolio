@@ -29,12 +29,23 @@ export interface OperationPreferences {
   decimals: number;
 }
 
+export type OperationAuditContext = {
+  actorUserId: string;
+  action: 'operation.created' | 'operation.updated' | 'operation.imported';
+};
+
 export interface OperationsRepository {
   findOperations(ownerId: string, includeAllOwners: boolean): Promise<OperationRecord[]>;
   findOperation(id: string): Promise<OperationRecord | null>;
-  saveOperation(operation: Partial<OperationRecord>): Promise<OperationRecord>;
-  saveOperations(operations: Partial<OperationRecord>[]): Promise<OperationRecord[]>;
-  deleteOperation(id: string): Promise<boolean>;
+  saveOperation(
+    operation: Partial<OperationRecord>,
+    audit: OperationAuditContext,
+  ): Promise<OperationRecord>;
+  saveOperations(
+    operations: Partial<OperationRecord>[],
+    audit: OperationAuditContext,
+  ): Promise<OperationRecord[]>;
+  deleteOperation(id: string, actorUserId: string): Promise<boolean>;
   findTypes(ownerId: string, includeAllOwners: boolean): Promise<OperationTypeRecord[]>;
   findType(code: string): Promise<OperationTypeRecord | null>;
   saveType(type: Partial<OperationTypeRecord>): Promise<OperationTypeRecord>;

@@ -36,21 +36,20 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
-import { DataTablePagination } from '@/components/data-table/data-table-pagination';
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card';
+import { DataTableFrame } from '@/components/data-table/data-table-frame';
 import { StatCard } from '@/components/dashboard/stat-card';
 import { AdminUserEditPage } from '@/pages/admin/AdminUserEditPage';
 import { AdminAccessEditPage } from '@/pages/admin/AdminAccessEditPage';
 import AdminApiClientsTab from '@/pages/admin/AdminApiClientsTab';
 import { ConfirmActionDialog } from '@/components/ui/confirm-action-dialog';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 
 type Resource = 'users' | 'api-clients' | 'roles' | 'permissions';
 type UserRecord = {
@@ -198,11 +197,12 @@ export default function AdminManagement({
       accessorFn,
       header: ({ column }) => (
         <button
-          className="inline-flex items-center gap-1.5 font-medium text-muted-foreground hover:text-foreground"
+          type="button"
+          className="-ml-3 inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-xs font-medium hover:bg-accent"
           onClick={column.getToggleSortingHandler()}
         >
           {label}
-          <ChevronsUpDown size={13} />
+          <ChevronsUpDown className="size-3.5 text-muted-foreground" />
         </button>
       ),
       cell: ({ getValue }) => String(getValue() ?? '—'),
@@ -576,244 +576,245 @@ export default function AdminManagement({
           />
         </section>
       )}
-      <div className="mb-4 flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        {resource === 'users' ? (
-          <Tabs
-            value={userStatus}
-            onValueChange={(value) => {
-              setUserStatus(value as typeof userStatus);
-              table.setPageIndex(0);
-            }}
-            className="min-w-0"
-          >
-            <TabsList className="h-9 w-fit max-w-full">
-              <TabsTrigger value="all">{t('admin.allRecords')}</TabsTrigger>
-              <TabsTrigger value="active">{t('admin.active')}</TabsTrigger>
-              <TabsTrigger value="inactive">{t('admin.inactive')}</TabsTrigger>
-            </TabsList>
-          </Tabs>
-        ) : (
-          <div className="hidden md:block" />
-        )}
-        <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center md:ml-auto">
-          <label className="flex h-9 min-w-0 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground sm:w-72">
-            <Search className="size-4 shrink-0" />
-            <input
-              className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value);
-                table.setPageIndex(0);
-              }}
-              placeholder={t('admin.search')}
-            />
-          </label>
-          <div className="flex shrink-0 items-center gap-2">
-            <DataTableViewOptions
-              table={table}
-              columnLabels={{
-                avatar: t('admin.avatar'),
-                name: t('admin.name'),
-                email: t('admin.email'),
-                roles: t('admin.role'),
-                active: t('admin.status'),
-                description: t('admin.description'),
-                permissions: t('admin.assignedPermissions'),
-              }}
-            />
-            <Button className="shrink-0" onClick={openCreate}>
-              <Plus className="size-4" />
-              {t(`admin.add${resource[0].toUpperCase()}${resource.slice(1, -1)}` as never)}
-            </Button>
+      <DataTableFrame
+        table={table}
+        title={t(titleKey)}
+        description={t(descriptionKey)}
+        toolbar={
+          <div className="flex min-w-0 flex-col gap-3 md:flex-row md:items-center md:justify-between">
+            {resource === 'users' ? (
+              <Tabs
+                value={userStatus}
+                onValueChange={(value) => {
+                  setUserStatus(value as typeof userStatus);
+                  table.setPageIndex(0);
+                }}
+                className="min-w-0"
+              >
+                <TabsList className="h-9 w-fit max-w-full">
+                  <TabsTrigger value="all">{t('admin.allRecords')}</TabsTrigger>
+                  <TabsTrigger value="active">{t('admin.active')}</TabsTrigger>
+                  <TabsTrigger value="inactive">{t('admin.inactive')}</TabsTrigger>
+                </TabsList>
+              </Tabs>
+            ) : (
+              <div className="hidden md:block" />
+            )}
+            <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center md:ml-auto">
+              <label className="flex h-9 min-w-0 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground sm:w-72">
+                <Search className="size-4 shrink-0" />
+                <input
+                  className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                  value={query}
+                  onChange={(event) => {
+                    setQuery(event.target.value);
+                    table.setPageIndex(0);
+                  }}
+                  placeholder={t('admin.search')}
+                />
+              </label>
+              <div className="flex shrink-0 items-center gap-2">
+                <DataTableViewOptions
+                  table={table}
+                  columnLabels={{
+                    avatar: t('admin.avatar'),
+                    name: t('admin.name'),
+                    email: t('admin.email'),
+                    roles: t('admin.role'),
+                    active: t('admin.status'),
+                    description: t('admin.description'),
+                    permissions: t('admin.assignedPermissions'),
+                  }}
+                />
+                <Button className="shrink-0" onClick={openCreate}>
+                  <Plus className="size-4" />
+                  {t(`admin.add${resource[0].toUpperCase()}${resource.slice(1, -1)}` as never)}
+                </Button>
+              </div>
+            </div>
           </div>
-        </div>
-      </div>
-      {notice && (
-        <p className="admin-notice" role="status">
-          {notice}
-        </p>
-      )}
-      {(error || rowsQuery.isError) && (
-        <p className="admin-error" role="alert">
-          {error || t('admin.requestError')}
-        </p>
-      )}
-      <Card className="overflow-hidden">
-        <CardHeader className="py-5">
-          <CardTitle>{t(titleKey)}</CardTitle>
-          <CardDescription>{t(descriptionKey)}</CardDescription>
-        </CardHeader>
-        <CardContent className="p-0">
-          <div className="overflow-x-auto">
-            <Table className="min-w-[620px] text-left text-xs">
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <tr key={headerGroup.id}>
-                    {headerGroup.headers.map((header) => (
-                      <TableHead
-                        key={header.id}
-                        colSpan={header.colSpan}
-                        className={`px-4 text-[10px] ${(header.column.columnDef.meta as { className?: string } | undefined)?.className ?? ''}`}
-                      >
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </TableHead>
-                    ))}
-                  </tr>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {loading ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={columns.length}
-                      className="h-24 px-4 text-center text-muted-foreground"
+        }
+        beforeCard={
+          <>
+            {notice && (
+              <p className="admin-notice" role="status">
+                {notice}
+              </p>
+            )}
+            {(error || rowsQuery.isError) && (
+              <p className="admin-error" role="alert">
+                {error || t('admin.requestError')}
+              </p>
+            )}
+          </>
+        }
+      >
+        <div className="overflow-x-auto">
+          <Table className="min-w-[620px] text-left text-xs">
+            <TableHeader>
+              {table.getHeaderGroups().map((headerGroup) => (
+                <tr key={headerGroup.id}>
+                  {headerGroup.headers.map((header) => (
+                    <TableHead
+                      key={header.id}
+                      colSpan={header.colSpan}
+                      className={`px-4 text-[10px] ${(header.column.columnDef.meta as { className?: string } | undefined)?.className ?? ''}`}
                     >
-                      {t('common.loading')}
-                    </TableCell>
-                  </TableRow>
-                ) : table.getRowModel().rows.length === 0 ? (
-                  <TableRow>
-                    <TableCell
-                      colSpan={columns.length}
-                      className="h-24 px-4 text-center text-muted-foreground"
-                    >
-                      {t(`admin.empty${resource[0].toUpperCase()}${resource.slice(1)}` as never)}
-                    </TableCell>
-                  </TableRow>
-                ) : (
-                  table.getRowModel().rows.map((row) => (
-                    <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
-                      {row.getVisibleCells().map((cell) => {
-                        const original = row.original;
-                        if (cell.column.id === 'select')
+                      {header.isPlaceholder
+                        ? null
+                        : flexRender(header.column.columnDef.header, header.getContext())}
+                    </TableHead>
+                  ))}
+                </tr>
+              ))}
+            </TableHeader>
+            <TableBody>
+              {loading ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-24 px-4 text-center text-muted-foreground"
+                  >
+                    {t('common.loading')}
+                  </TableCell>
+                </TableRow>
+              ) : table.getRowModel().rows.length === 0 ? (
+                <TableRow>
+                  <TableCell
+                    colSpan={columns.length}
+                    className="h-24 px-4 text-center text-muted-foreground"
+                  >
+                    {t(`admin.empty${resource[0].toUpperCase()}${resource.slice(1)}` as never)}
+                  </TableCell>
+                </TableRow>
+              ) : (
+                table.getRowModel().rows.map((row) => (
+                  <TableRow key={row.id} data-state={row.getIsSelected() && 'selected'}>
+                    {row.getVisibleCells().map((cell) => {
+                      const original = row.original;
+                      if (cell.column.id === 'select')
+                        return (
+                          <TableCell key={cell.id} className="w-10 min-w-10">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        );
+                      if (cell.column.id === 'actions')
+                        return (
+                          <TableCell
+                            key={cell.id}
+                            className="w-[88px] min-w-[88px] px-4 text-right"
+                          >
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        );
+                      if (resource === 'users' && isUser(original)) {
+                        if (cell.column.id === 'avatar') {
                           return (
-                            <TableCell key={cell.id} className="w-10 min-w-10">
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                            <TableCell key={cell.id} className="w-14 px-3">
+                              <Avatar className="size-9">
+                                <AvatarImage
+                                  src={original.avatar ?? undefined}
+                                  alt={original.name}
+                                />
+                                <AvatarFallback className="border border-border bg-muted text-muted-foreground">
+                                  {original.name.slice(0, 1).toUpperCase()}
+                                </AvatarFallback>
+                              </Avatar>
                             </TableCell>
                           );
-                        if (cell.column.id === 'actions')
-                          return (
-                            <TableCell
-                              key={cell.id}
-                              className="w-[88px] min-w-[88px] px-4 text-right"
-                            >
-                              {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                            </TableCell>
-                          );
-                        if (resource === 'users' && isUser(original)) {
-                          if (cell.column.id === 'avatar') {
-                            return (
-                              <TableCell key={cell.id} className="w-14 px-3">
-                                <Avatar className="size-9">
-                                  <AvatarImage
-                                    src={original.avatar ?? undefined}
-                                    alt={original.name}
-                                  />
-                                  <AvatarFallback className="border border-border bg-muted text-muted-foreground">
-                                    {original.name.slice(0, 1).toUpperCase()}
-                                  </AvatarFallback>
-                                </Avatar>
-                              </TableCell>
-                            );
-                          }
-                          if (cell.column.id === 'name') {
-                            return (
-                              <TableCell key={cell.id} className="px-4">
-                                <span className="font-medium">{original.name}</span>
-                              </TableCell>
-                            );
-                          }
-                          if (cell.column.id === 'roles')
-                            return (
-                              <TableCell key={cell.id} className="px-4">
-                                <span className="rounded-full border px-2 py-1 text-[10px]">
-                                  {original.roles.join(', ')}
-                                </span>
-                              </TableCell>
-                            );
-                          if (cell.column.id === 'active')
-                            return (
-                              <TableCell key={cell.id} className="px-4">
-                                <span
-                                  className={`inline-flex items-center gap-1.5 text-[10px] ${original.active ? 'text-emerald-700' : 'text-muted-foreground'}`}
-                                >
-                                  <span
-                                    className={`size-1.5 rounded-full ${original.active ? 'bg-emerald-500' : 'bg-muted-foreground'}`}
-                                  />
-                                  {original.active ? t('admin.active') : t('admin.inactive')}
-                                </span>
-                              </TableCell>
-                            );
                         }
-                        if (resource === 'roles' && isRole(original) && cell.column.id === 'name')
+                        if (cell.column.id === 'name') {
                           return (
                             <TableCell key={cell.id} className="px-4">
-                              <span className="inline-flex items-center gap-2 font-medium">
-                                <Shield size={15} />
-                                {original.name}
+                              <span className="font-medium">{original.name}</span>
+                            </TableCell>
+                          );
+                        }
+                        if (cell.column.id === 'roles')
+                          return (
+                            <TableCell key={cell.id} className="px-4">
+                              <span className="rounded-full border px-2 py-1 text-[10px]">
+                                {original.roles.join(', ')}
                               </span>
                             </TableCell>
                           );
-                        if (
-                          resource === 'roles' &&
-                          isRole(original) &&
-                          cell.column.id === 'permissions'
-                        )
+                        if (cell.column.id === 'active')
                           return (
                             <TableCell key={cell.id} className="px-4">
-                              <div className="mb-1 flex gap-1">
-                                {original.permissions.slice(0, 4).map((permission) => (
-                                  <span
-                                    key={permission.id}
-                                    className="rounded-full border px-2 py-0.5 text-[9px]"
-                                  >
-                                    {permission.name}
-                                  </span>
-                                ))}
-                                {original.permissions.length > 4 && (
-                                  <span className="rounded-full border px-2 py-0.5 text-[9px]">
-                                    +{original.permissions.length - 4}
-                                  </span>
-                                )}
-                              </div>
-                              <small className="text-muted-foreground">
-                                {t('admin.permissionsCount', {
-                                  count: original.permissions.length,
-                                })}
-                              </small>
+                              <span
+                                className={`inline-flex items-center gap-1.5 text-[10px] ${original.active ? 'text-emerald-700' : 'text-muted-foreground'}`}
+                              >
+                                <span
+                                  className={`size-1.5 rounded-full ${original.active ? 'bg-emerald-500' : 'bg-muted-foreground'}`}
+                                />
+                                {original.active ? t('admin.active') : t('admin.inactive')}
+                              </span>
                             </TableCell>
                           );
-                        if (
-                          resource === 'permissions' &&
-                          isPermission(original) &&
-                          cell.column.id === 'name'
-                        )
-                          return (
-                            <TableCell key={cell.id} className="px-4">
-                              <code className="rounded bg-muted px-1.5 py-1 font-mono text-[10px]">
-                                {original.name}
-                              </code>
-                            </TableCell>
-                          );
+                      }
+                      if (resource === 'roles' && isRole(original) && cell.column.id === 'name')
                         return (
                           <TableCell key={cell.id} className="px-4">
-                            {flexRender(cell.column.columnDef.cell, cell.getContext()) || '—'}
+                            <span className="inline-flex items-center gap-2 font-medium">
+                              <Shield size={15} />
+                              {original.name}
+                            </span>
                           </TableCell>
                         );
-                      })}
-                    </TableRow>
-                  ))
-                )}
-              </TableBody>
-            </Table>
-          </div>
-        </CardContent>
-        <CardFooter className="border-t py-4">
-          <DataTablePagination table={table} />
-        </CardFooter>
-      </Card>
+                      if (
+                        resource === 'roles' &&
+                        isRole(original) &&
+                        cell.column.id === 'permissions'
+                      )
+                        return (
+                          <TableCell key={cell.id} className="px-4">
+                            <div className="mb-1 flex gap-1">
+                              {original.permissions.slice(0, 4).map((permission) => (
+                                <span
+                                  key={permission.id}
+                                  className="rounded-full border px-2 py-0.5 text-[9px]"
+                                >
+                                  {permission.name}
+                                </span>
+                              ))}
+                              {original.permissions.length > 4 && (
+                                <span className="rounded-full border px-2 py-0.5 text-[9px]">
+                                  +{original.permissions.length - 4}
+                                </span>
+                              )}
+                            </div>
+                            <small className="text-muted-foreground">
+                              {t('admin.permissionsCount', {
+                                count: original.permissions.length,
+                              })}
+                            </small>
+                          </TableCell>
+                        );
+                      if (
+                        resource === 'permissions' &&
+                        isPermission(original) &&
+                        cell.column.id === 'name'
+                      )
+                        return (
+                          <TableCell key={cell.id} className="px-4">
+                            <code className="rounded bg-muted px-1.5 py-1 font-mono text-[10px]">
+                              {original.name}
+                            </code>
+                          </TableCell>
+                        );
+                      return (
+                        <TableCell key={cell.id} className="px-4">
+                          {flexRender(cell.column.columnDef.cell, cell.getContext()) || '—'}
+                        </TableCell>
+                      );
+                    })}
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+      </DataTableFrame>
       {modal && (
         <div
           className="overlay"
@@ -875,16 +876,18 @@ export default function AdminManagement({
                   </label>
                   <label>
                     {t('admin.role')}
-                    <select
-                      value={form.role}
-                      onChange={(event) => setForm({ ...form, role: event.target.value })}
-                    >
-                      {roles.map((role) => (
-                        <option key={role.id} value={role.name}>
-                          {role.name}
-                        </option>
-                      ))}
-                    </select>
+                    <Select value={form.role} onValueChange={(role) => setForm({ ...form, role })}>
+                      <SelectTrigger aria-label={t('admin.role')}>
+                        <SelectValue placeholder={t('admin.selectRole')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {roles.map((role) => (
+                          <SelectItem key={role.id} value={role.name}>
+                            {role.name}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
                   </label>
                 </>
               )}

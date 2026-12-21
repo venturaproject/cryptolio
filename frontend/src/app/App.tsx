@@ -67,6 +67,7 @@ import { AssetsPage } from '@/pages/assets/AssetsPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { useOperationEditor } from '@/hooks/use-operation-editor';
 import { AppProviders } from './AppProviders';
+import { AppErrorPage } from './AppErrorPage';
 
 type Operation = OperationsPageOperation;
 type OperationType = OperationTypeOption;
@@ -176,7 +177,11 @@ function HeaderSidebarToggle({ label }: { label: string }) {
 }
 
 export default function App() {
-  return <RouterProvider router={appRouter} />;
+  return (
+    <AppProviders>
+      <RouterProvider router={appRouter} />
+    </AppProviders>
+  );
 }
 
 function AppRouter() {
@@ -187,11 +192,8 @@ function AppRouter() {
 const appRouter = createBrowserRouter([
   {
     path: '*',
-    element: (
-      <AppProviders>
-        <AppRouter />
-      </AppProviders>
-    ),
+    element: <AppRouter />,
+    errorElement: <AppErrorPage />,
   },
 ]);
 

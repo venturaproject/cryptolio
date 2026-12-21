@@ -34,6 +34,7 @@ import { McpOAuthAuthorization, McpOAuthClient, McpOAuthToken } from './mcp/mcp-
 import { McpModule } from './mcp/mcp.module';
 import { OutboxMessage } from './shared/infrastructure/outbox-message.entity';
 import { InboxMessage } from './shared/infrastructure/inbox-message.entity';
+import { UserAuditEvent } from './user-audit.entity';
 
 @Module({
   controllers: [HealthController],
@@ -72,6 +73,7 @@ import { InboxMessage } from './shared/infrastructure/inbox-message.entity';
         McpOAuthToken,
         OutboxMessage,
         InboxMessage,
+        UserAuditEvent,
       ],
       synchronize: process.env.NODE_ENV !== 'production',
       retryAttempts: 20,

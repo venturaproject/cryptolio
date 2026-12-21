@@ -1,6 +1,6 @@
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
 import { useMemo } from 'react';
-import { Check, ChevronLeft, Pencil, Plus } from 'lucide-react';
+import { Check, ChevronLeft, FileText, MoreVertical, Pencil, Plus } from 'lucide-react';
 import { Currency } from '@/domain/currency';
 import { useI18n } from '@/i18n/context';
 import type { CryptoAssetOption } from '@/components/operations/asset-selector';
@@ -18,6 +18,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { OperationSummaryCard } from '@/components/operations/operation-summary-card';
 import {
   OperationTypeManagerDialog,
@@ -25,6 +31,8 @@ import {
   type OperationTypeOption,
 } from '@/components/operations/operation-type-manager-dialog';
 import type { OperationsPageOperation } from './types';
+import { printOperation } from '@/lib/print-operation';
+import { toast } from 'sonner';
 
 export type OperationEditorForm = {
   type: string;
@@ -134,6 +142,76 @@ export function OperationEditor({
         : t('operation.dialogDescription'),
     [editingOperation, locale, t],
   );
+  const exportOperationPdf = () => {
+    if (!editingOperation) return;
+    const source =
+      editingOperation.priceQuoteSource === 'manual'
+        ? t('operation.quoteSourceManual')
+        : editingOperation.priceQuoteSource === 'coingecko-daily'
+          ? t('operation.quoteSourceHistorical')
+          : editingOperation.priceQuoteSource === 'coingecko-spot'
+            ? t('operation.quoteSourceMarket')
+            : (editingOperation.priceQuoteSource ?? '');
+    const currentPrice = currentOperationPrice;
+    const unitPrice = Number(displayedUnitPrice) || 0;
+    const change =
+      currentPrice != null && unitPrice > 0
+        ? `${formatCurrency(currentPrice - unitPrice)} (${(currentPrice - unitPrice) / unitPrice > 0 ? '+' : ''}${(((currentPrice - unitPrice) / unitPrice) * 100).toFixed(2)}%)`
+        : '';
+    const opened = printOperation(
+      {
+        id: editingOperation.id,
+        type: form.type,
+        typeName: formOperationTypeName,
+        typeColor: availableOperationTypes.find((type) => type.code === form.type)?.color,
+        symbol: form.symbol,
+        assetName: assetName(form.symbol),
+        assetLogo: assetLogo(form.symbol),
+        date: form.date
+          ? new Date(`${form.date}T12:00:00`).toLocaleDateString(locale, {
+              day: '2-digit',
+              month: 'long',
+              year: 'numeric',
+            })
+          : '',
+        quantity: new Intl.NumberFormat(locale, { maximumFractionDigits: 12 }).format(
+          Number(form.quantity) || 0,
+        ),
+        unitPrice: formatCurrency(unitPrice),
+        fee: formatCurrency(Number(feeEurInput) || 0),
+        total: formatCurrency(formTotal),
+        notes: form.notes,
+        priceQuotedAt: editingOperation.priceQuotedAt
+          ? new Date(editingOperation.priceQuotedAt).toLocaleString(locale)
+          : '',
+        priceQuoteSource: source,
+        currentQuote: currentPrice == null ? '' : formatCurrency(currentPrice),
+        priceChange: change,
+      },
+      {
+        language,
+        documentTitle: t('operation.pdfTitle'),
+        eyebrow: t('operation.pdfEyebrow'),
+        details: t('operation.detailsTitle'),
+        operationId: t('operation.id'),
+        asset: t('operation.asset'),
+        type: t('operation.type'),
+        date: t('operation.date'),
+        quantity: t('operation.quantity'),
+        unitPrice: t('operation.unitPrice'),
+        fee: t('operation.pdfFee'),
+        total: t('operation.total'),
+        notes: t('operation.pdfNotes'),
+        quoteDate: t('operation.pdfQuoteDate'),
+        quoteSource: t('operation.pdfQuoteSource'),
+        currentQuote: t('operation.currentQuote'),
+        priceChange: t('operation.priceChange'),
+        noNotes: t('operation.pdfNoNotes'),
+        footer: t('operation.pdfFooter'),
+      },
+    );
+    if (!opened) toast.error(t('operation.pdfPopupBlocked'));
+  };
 
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
@@ -163,6 +241,27 @@ export function OperationEditor({
           {editingOperation ? <Check className="size-4" /> : <Plus className="size-4" />}
           {t(editingOperation ? 'operation.saveChanges' : 'operation.save')}
         </Button>
+        {editingOperation && (
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                size="icon"
+                aria-label={t('operation.actions')}
+                title={t('operation.actions')}
+              >
+                <MoreVertical className="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-48">
+              <DropdownMenuItem onClick={exportOperationPdf}>
+                <FileText />
+                {t('operation.exportPdf')}
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
       </div>
       {error && <div className="error">{error}</div>}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_350px]">

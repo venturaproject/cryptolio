@@ -4,26 +4,16 @@ import { Button } from '../ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
 import { useI18n } from '../../i18n/context';
 
-export function DataTablePagination<TData>({
-  table,
-  showSelectedCount = true,
-}: {
-  table: TableInstance<TData>;
-  showSelectedCount?: boolean;
-}) {
+export function DataTablePagination<TData>({ table }: { table: TableInstance<TData> }) {
   const { t } = useI18n();
   return (
-    <div className="flex items-center justify-between gap-3 overflow-auto px-2">
-      {showSelectedCount ? (
-        <div className="hidden flex-1 text-sm text-muted-foreground sm:block">
-          {t('table.selectedCount', {
-            selected: table.getFilteredSelectedRowModel().rows.length,
-            total: table.getFilteredRowModel().rows.length,
-          })}
-        </div>
-      ) : (
-        <div className="hidden flex-1 sm:block" />
-      )}
+    <div className="flex w-full items-center justify-between gap-3 overflow-auto px-2">
+      <div className="hidden flex-1 text-sm text-muted-foreground sm:block">
+        {t('table.selectedCount', {
+          selected: table.getFilteredSelectedRowModel().rows.length,
+          total: table.getFilteredRowModel().rows.length,
+        })}
+      </div>
       <div className="flex items-center gap-3 lg:gap-6">
         <div className="flex items-center gap-2">
           <p className="hidden text-sm font-medium sm:block">{t('table.rowsPerPage')}</p>

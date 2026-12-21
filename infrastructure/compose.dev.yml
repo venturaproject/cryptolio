@@ -3,7 +3,7 @@ services:
     build:
       context: ./backend
       dockerfile: ../infrastructure/backend/Dockerfile.dev
-    command: npm run start:dev
+    command: sh -lc 'npm run build && npm run start'
     env_file:
       - ./backend/.env
     volumes:

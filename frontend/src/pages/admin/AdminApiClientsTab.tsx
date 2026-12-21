@@ -1,11 +1,32 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, CircleCheck, CircleX, Copy, KeyRound, Plus, ShieldOff, Trash2 } from 'lucide-react';
+import {
+  Check,
+  ChevronsUpDown,
+  CircleCheck,
+  CircleX,
+  Copy,
+  KeyRound,
+  Plus,
+  Search,
+  ShieldOff,
+  Trash2,
+} from 'lucide-react';
+import {
+  flexRender,
+  getCoreRowModel,
+  getPaginationRowModel,
+  getSortedRowModel,
+  useReactTable,
+  type ColumnDef,
+  type HeaderContext,
+  type SortingState,
+} from '@tanstack/react-table';
 import { toast } from 'sonner';
 import { useI18n } from '@/i18n/context';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DataTableFrame } from '@/components/data-table/data-table-frame';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
@@ -54,6 +75,20 @@ type ApiClient = {
   lastUsedAt: string | null;
 };
 type CreatedCredentials = { clientId: string; secret: string };
+const EMPTY_CLIENTS: ApiClient[] = [];
+
+function sortableHeader(label: string) {
+  return ({ column }: HeaderContext<ApiClient, unknown>) => (
+    <button
+      type="button"
+      className="-ml-3 inline-flex h-8 cursor-pointer items-center gap-2 rounded-md px-3 text-xs font-medium hover:bg-accent"
+      onClick={column.getToggleSortingHandler()}
+    >
+      {label}
+      <ChevronsUpDown className="size-3.5 text-muted-foreground" />
+    </button>
+  );
+}
 
 function CopyButton({ value }: { value: string }) {
   const [copied, setCopied] = useState(false);
@@ -83,6 +118,8 @@ export default function AdminApiClientsTab() {
   const [scopes, setScopes] = useState<string[]>([]);
   const [credentials, setCredentials] = useState<CreatedCredentials | null>(null);
   const [revokeTarget, setRevokeTarget] = useState<ApiClient | null>(null);
+  const [query, setQuery] = useState('');
+  const [sorting, setSorting] = useState<SortingState>([]);
 
   const clientsQuery = useQuery({
     queryKey: ['admin', 'api-clients'],
@@ -112,7 +149,7 @@ export default function AdminApiClientsTab() {
       });
     },
   });
-  const clients = clientsQuery.data ?? [];
+  const clients = clientsQuery.data ?? EMPTY_CLIENTS;
   const users = (usersQuery.data ?? []).filter((user) => user.active);
   const create = useMutation({
     mutationFn: async () => {
@@ -146,6 +183,162 @@ export default function AdminApiClientsTab() {
     onError: () => toast.error(t('admin.apiClientsRevokeError')),
   });
 
+  const filteredClients = useMemo(() => {
+    const search = query.trim().toLocaleLowerCase();
+    if (!search) return clients;
+    return clients.filter((client) =>
+      [
+        client.owner?.name ?? '',
+        client.owner?.email ?? '',
+        client.name,
+        client.clientId,
+        client.scopes
+          .map((scope) => t(`admin.apiScope.${scope.replace(':', '.')}` as never))
+          .join(' '),
+        client.active ? t('admin.apiClientsActive') : t('admin.apiClientsRevokedStatus'),
+        client.lastUsedAt
+          ? new Date(client.lastUsedAt).toLocaleString()
+          : t('admin.apiClientsNeverUsed'),
+      ]
+        .join(' ')
+        .toLocaleLowerCase()
+        .includes(search),
+    );
+  }, [clients, query, t]);
+
+  const columns = useMemo<ColumnDef<ApiClient>[]>(
+    () => [
+      {
+        id: 'owner',
+        accessorFn: (client) => `${client.owner?.name ?? ''} ${client.owner?.email ?? ''}`,
+        header: sortableHeader(t('admin.apiClientsOwner')),
+        cell: ({ row }) => (
+          <div className="flex items-center gap-2.5">
+            <Avatar className="size-9">
+              <AvatarImage
+                src={row.original.owner?.avatar ?? undefined}
+                alt={row.original.owner?.name ?? ''}
+              />
+              <AvatarFallback>
+                {(row.original.owner?.name ?? '?').slice(0, 1).toUpperCase()}
+              </AvatarFallback>
+            </Avatar>
+            <div>
+              <div className="font-medium">{row.original.owner?.name ?? '—'}</div>
+              <div className="text-xs text-muted-foreground">
+                {row.original.owner?.email ?? row.original.id}
+              </div>
+            </div>
+          </div>
+        ),
+      },
+      {
+        id: 'name',
+        accessorKey: 'name',
+        header: sortableHeader(t('admin.apiClientsName')),
+      },
+      {
+        id: 'clientId',
+        accessorKey: 'clientId',
+        header: sortableHeader('Client ID'),
+        cell: ({ row }) => (
+          <span className="font-mono text-xs">
+            {row.original.clientId}
+            <CopyButton value={row.original.clientId} />
+          </span>
+        ),
+      },
+      {
+        id: 'scopes',
+        accessorFn: (client) => client.scopes.join(' '),
+        header: sortableHeader(t('admin.apiClientsScopes')),
+        cell: ({ row }) => (
+          <div className="flex flex-wrap gap-1">
+            {SCOPES.every((scope) => row.original.scopes.includes(scope)) ? (
+              <Badge variant="secondary" className="text-xs">
+                {t('admin.apiScope.all')}
+              </Badge>
+            ) : (
+              row.original.scopes.map((scope) => (
+                <Badge key={scope} variant="secondary" className="text-xs">
+                  {t(`admin.apiScope.${scope.replace(':', '.')}` as never)}
+                </Badge>
+              ))
+            )}
+          </div>
+        ),
+      },
+      {
+        id: 'active',
+        accessorFn: (client) => client.active,
+        header: sortableHeader(t('admin.status')),
+        cell: ({ row }) => (
+          <Badge
+            variant="outline"
+            className={
+              row.original.active
+                ? 'gap-1.5 border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
+                : 'gap-1.5 border-destructive/30 bg-destructive/10 text-destructive'
+            }
+          >
+            {row.original.active ? (
+              <CircleCheck className="size-3.5" />
+            ) : (
+              <CircleX className="size-3.5" />
+            )}
+            {row.original.active ? t('admin.apiClientsActive') : t('admin.apiClientsRevokedStatus')}
+          </Badge>
+        ),
+      },
+      {
+        id: 'lastUsedAt',
+        accessorFn: (client) => (client.lastUsedAt ? new Date(client.lastUsedAt).getTime() : 0),
+        header: sortableHeader(t('admin.apiClientsLastUsed')),
+        cell: ({ row }) => (
+          <span className="text-sm text-muted-foreground">
+            {row.original.lastUsedAt
+              ? new Date(row.original.lastUsedAt).toLocaleString()
+              : t('admin.apiClientsNeverUsed')}
+          </span>
+        ),
+      },
+      {
+        id: 'actions',
+        enableSorting: false,
+        header: t('admin.actions'),
+        cell: ({ row }) => (
+          <div className="text-right">
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={!row.original.active || revoke.isPending}
+              aria-label={t('admin.apiClientsRevoke')}
+              title={t('admin.apiClientsRevoke')}
+              onClick={() => setRevokeTarget(row.original)}
+            >
+              {row.original.active ? (
+                <Trash2 className="size-4 text-destructive" />
+              ) : (
+                <ShieldOff className="size-4" />
+              )}
+            </Button>
+          </div>
+        ),
+      },
+    ],
+    [revoke.isPending, t],
+  );
+  const table = useReactTable({
+    data: filteredClients,
+    columns,
+    state: { sorting },
+    onSortingChange: setSorting,
+    getCoreRowModel: getCoreRowModel(),
+    getSortedRowModel: getSortedRowModel(),
+    getPaginationRowModel: getPaginationRowModel(),
+    initialState: { pagination: { pageSize: 10 } },
+  });
+
   const closeDialog = () => {
     setDialogOpen(false);
     setName('');
@@ -156,128 +349,85 @@ export default function AdminApiClientsTab() {
 
   return (
     <>
-      <Card>
-        <CardHeader>
-          <div className="flex items-center justify-between gap-3">
-            <div>
-              <CardTitle>{t('admin.apiClientsTitle')}</CardTitle>
-              <CardDescription>{t('admin.apiClientsDescription')}</CardDescription>
-            </div>
-            <Button size="sm" className="gap-1" onClick={() => setDialogOpen(true)}>
+      <DataTableFrame
+        table={table}
+        title={t('admin.apiClientsTitle')}
+        description={t('admin.apiClientsDescription')}
+        showPagination={!clientsQuery.isPending && !clientsQuery.isError}
+        toolbar={
+          <div className="flex min-w-0 flex-col gap-2 sm:flex-row sm:items-center sm:justify-end">
+            <label className="flex h-9 min-w-0 w-full items-center gap-2 rounded-md border border-input bg-background px-3 text-muted-foreground sm:w-72">
+              <Search className="size-4 shrink-0" />
+              <input
+                className="min-w-0 flex-1 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  table.setPageIndex(0);
+                }}
+                placeholder={t('admin.search')}
+                aria-label={t('admin.search')}
+              />
+            </label>
+            <Button size="sm" className="shrink-0 gap-1" onClick={() => setDialogOpen(true)}>
               <Plus className="size-4" />
               {t('admin.apiClientsNew')}
             </Button>
           </div>
-        </CardHeader>
-        <CardContent>
-          {clientsQuery.isPending ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
-          ) : clients.length === 0 ? (
-            <p className="py-8 text-center text-sm text-muted-foreground">
-              {t('admin.apiClientsEmpty')}
-            </p>
-          ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('admin.apiClientsOwner')}</TableHead>
-                  <TableHead>{t('admin.apiClientsName')}</TableHead>
-                  <TableHead>Client ID</TableHead>
-                  <TableHead>{t('admin.apiClientsScopes')}</TableHead>
-                  <TableHead>{t('admin.status')}</TableHead>
-                  <TableHead>{t('admin.apiClientsLastUsed')}</TableHead>
-                  <TableHead className="text-right">{t('admin.actions')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {clients.map((client) => (
-                  <TableRow key={client.id}>
-                    <TableCell>
-                      <div className="flex items-center gap-2.5">
-                        <Avatar className="size-9">
-                          <AvatarImage
-                            src={client.owner?.avatar ?? undefined}
-                            alt={client.owner?.name ?? ''}
-                          />
-                          <AvatarFallback>
-                            {(client.owner?.name ?? '?').slice(0, 1).toUpperCase()}
-                          </AvatarFallback>
-                        </Avatar>
-                        <div>
-                          <div className="font-medium">{client.owner?.name ?? '—'}</div>
-                          <div className="text-xs text-muted-foreground">
-                            {client.owner?.email ?? client.id}
-                          </div>
-                        </div>
-                      </div>
-                    </TableCell>
-                    <TableCell>{client.name}</TableCell>
-                    <TableCell className="font-mono text-xs">
-                      {client.clientId}
-                      <CopyButton value={client.clientId} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-wrap gap-1">
-                        {SCOPES.every((scope) => client.scopes.includes(scope)) ? (
-                          <Badge key="all-scopes" variant="secondary" className="text-xs">
-                            {t('admin.apiScope.all')}
-                          </Badge>
-                        ) : (
-                          client.scopes.map((scope) => (
-                            <Badge key={scope} variant="secondary" className="text-xs">
-                              {t(`admin.apiScope.${scope.replace(':', '.')}` as never)}
-                            </Badge>
-                          ))
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge
-                        variant="outline"
-                        className={
-                          client.active
-                            ? 'gap-1.5 border-emerald-600/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400'
-                            : 'gap-1.5 border-destructive/30 bg-destructive/10 text-destructive'
-                        }
+        }
+      >
+        {clientsQuery.isPending ? (
+          <p className="py-8 text-center text-sm text-muted-foreground">{t('common.loading')}</p>
+        ) : clientsQuery.isError ? (
+          <p className="py-8 text-center text-sm text-destructive" role="alert">
+            {t('admin.requestError')}
+          </p>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <Table className="min-w-[850px] text-left text-xs">
+                <TableHeader>
+                  {table.getHeaderGroups().map((group) => (
+                    <TableRow key={group.id}>
+                      {group.headers.map((header) => (
+                        <TableHead key={header.id} className="px-4 text-[10px]">
+                          {header.isPlaceholder
+                            ? null
+                            : flexRender(header.column.columnDef.header, header.getContext())}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.length === 0 ? (
+                    <TableRow>
+                      <TableCell
+                        colSpan={columns.length}
+                        className="h-24 px-4 text-center text-muted-foreground"
                       >
-                        {client.active ? (
-                          <CircleCheck className="size-3.5" />
-                        ) : (
-                          <CircleX className="size-3.5" />
-                        )}
-                        {client.active
-                          ? t('admin.apiClientsActive')
-                          : t('admin.apiClientsRevokedStatus')}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {client.lastUsedAt
-                        ? new Date(client.lastUsedAt).toLocaleString()
-                        : t('admin.apiClientsNeverUsed')}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        disabled={!client.active || revoke.isPending}
-                        aria-label={t('admin.apiClientsRevoke')}
-                        title={t('admin.apiClientsRevoke')}
-                        onClick={() => setRevokeTarget(client)}
-                      >
-                        {client.active ? (
-                          <Trash2 className="size-4 text-destructive" />
-                        ) : (
-                          <ShieldOff className="size-4" />
-                        )}
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+                        {clients.length === 0
+                          ? t('admin.apiClientsEmpty')
+                          : t('admin.apiClientsNoSearchResults')}
+                      </TableCell>
+                    </TableRow>
+                  ) : (
+                    table.getRowModel().rows.map((row) => (
+                      <TableRow key={row.id}>
+                        {row.getVisibleCells().map((cell) => (
+                          <TableCell key={cell.id} className="px-4">
+                            {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    ))
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </DataTableFrame>
 
       <Dialog
         open={dialogOpen}

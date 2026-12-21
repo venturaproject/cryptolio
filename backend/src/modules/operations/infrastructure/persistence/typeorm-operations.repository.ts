@@ -10,6 +10,8 @@ import type {
   OperationTypeRecord,
 } from '../../application/ports/operations.repository';
 import type { OperationsRepository } from '../../application/ports/operations.repository';
+import type { OperationAuditContext } from '../../application/ports/operations.repository';
+import { appendUserAuditEvent } from '../../../shared/infrastructure/append-user-audit-event';
 
 const toOperationRecord = (record: Operation): OperationRecord => ({
   id: record.id,
@@ -57,24 +59,66 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
     return record ? toOperationRecord(record) : null;
   }
 
-  async saveOperation(operation: Partial<OperationRecord>) {
-    return toOperationRecord(await this.operations.save(this.operations.create(operation)));
+  async saveOperation(operation: Partial<OperationRecord>, audit: OperationAuditContext) {
+    return this.operations.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Operation);
+      const saved = await repository.save(repository.create(operation));
+      if (saved.ownerId) {
+        await appendUserAuditEvent(manager, {
+          subjectUserId: saved.ownerId,
+          actorUserId: audit.actorUserId,
+          action: audit.action,
+          resourceType: 'operation',
+          resourceId: saved.id,
+          details: { symbol: saved.symbol, type: saved.type, date: saved.date },
+        });
+      }
+      return toOperationRecord(saved);
+    });
   }
 
-  async saveOperations(operations: Partial<OperationRecord>[]) {
+  async saveOperations(operations: Partial<OperationRecord>[], audit: OperationAuditContext) {
     if (!operations.length) return [];
     return this.operations.manager.transaction(async (manager) => {
       const repository = manager.getRepository(Operation);
       const saved = await repository.save(
         operations.map((operation) => repository.create(operation)),
       );
+      for (const operation of saved) {
+        if (!operation.ownerId) continue;
+        // All rows for an imported portfolio are chained in this transaction.
+        // eslint-disable-next-line no-await-in-loop
+        await appendUserAuditEvent(manager, {
+          subjectUserId: operation.ownerId,
+          actorUserId: audit.actorUserId,
+          action: audit.action,
+          resourceType: 'operation',
+          resourceId: operation.id,
+          details: { symbol: operation.symbol, type: operation.type, date: operation.date },
+        });
+      }
       return saved.map(toOperationRecord);
     });
   }
 
-  async deleteOperation(id: string) {
-    const result = await this.operations.delete(id);
-    return (result.affected ?? 0) > 0;
+  async deleteOperation(id: string, actorUserId: string) {
+    return this.operations.manager.transaction(async (manager) => {
+      const repository = manager.getRepository(Operation);
+      const operation = await repository.findOne({ where: { id } });
+      if (!operation) return false;
+      const result = await repository.delete(id);
+      if ((result.affected ?? 0) > 0 && operation.ownerId) {
+        await appendUserAuditEvent(manager, {
+          subjectUserId: operation.ownerId,
+          actorUserId,
+          action: 'operation.deleted',
+          resourceType: 'operation',
+          resourceId: operation.id,
+          details: { symbol: operation.symbol, type: operation.type, date: operation.date },
+        });
+      }
+      return (result.affected ?? 0) > 0;
+    });
   }
 
   async findTypes(ownerId: string, includeAllOwners: boolean) {

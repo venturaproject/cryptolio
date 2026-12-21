@@ -35,11 +35,12 @@ import {
 } from 'class-validator';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Request, Response } from 'express';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { AppUser } from './user.entity';
 import { Permission } from './permission.entity';
 import { Role } from './role.entity';
 import { OperationType } from './operation-type.entity';
+import { appendUserAuditEvent } from './shared/infrastructure/append-user-audit-event';
 
 const COOKIE_NAME = 'crypto_session';
 const SESSION_COOKIE = process.env.COOKIE_SECURE === 'true' ? '__Host-crypto_session' : COOKIE_NAME;
@@ -234,6 +235,7 @@ export class AuthService implements OnModuleInit {
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     @InjectRepository(Permission) private readonly permissions: Repository<Permission>,
     @InjectRepository(OperationType) private readonly operationTypes: Repository<OperationType>,
+    private readonly dataSource: DataSource,
   ) {}
 
   async onModuleInit() {
@@ -389,6 +391,15 @@ export class AuthService implements OnModuleInit {
       };
     }
     await this.ensureDefaultTypes(userWithPassword.id);
+    await this.dataSource.transaction((manager) =>
+      appendUserAuditEvent(manager, {
+        subjectUserId: userWithPassword.id,
+        actorUserId: userWithPassword.id,
+        action: 'auth.login.succeeded',
+        resourceType: 'session',
+        details: { mfa: false },
+      }),
+    );
     const maxAge = remember ? REMEMBERED_SESSION_SECONDS : SESSION_SECONDS;
     const payload = Buffer.from(
       JSON.stringify({
@@ -485,7 +496,16 @@ export class AuthService implements OnModuleInit {
       throw new UnauthorizedException('AUTH_MFA_INVALID');
     user.mfaEnabled = true;
     user.mfaConfigured = true;
-    await this.users.save(user);
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(AppUser).save(user);
+      await appendUserAuditEvent(manager, {
+        subjectUserId: user.id,
+        actorUserId: user.id,
+        action: 'auth.login.succeeded',
+        resourceType: 'session',
+        details: { mfa: true },
+      });
+    });
     response.setHeader(
       'Set-Cookie',
       `${MFA_COOKIE}=; Path=/api/v1/auth; HttpOnly; SameSite=Strict; Max-Age=0${process.env.COOKIE_SECURE === 'true' ? '; Secure' : ''}`,

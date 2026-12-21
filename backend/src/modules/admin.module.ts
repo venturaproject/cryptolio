@@ -28,11 +28,13 @@ import {
 } from 'class-validator';
 import { InjectRepository, TypeOrmModule } from '@nestjs/typeorm';
 import type { Request } from 'express';
-import { In, Repository } from 'typeorm';
+import { DataSource, In, Repository } from 'typeorm';
 import { AdminGuard, AuthModule, AuthService, readSession, SessionGuard } from './auth.module';
 import { Permission } from './permission.entity';
 import { Role } from './role.entity';
 import { AppUser } from './user.entity';
+import { UserAuditEvent } from './user-audit.entity';
+import { appendUserAuditEvent } from './shared/infrastructure/append-user-audit-event';
 
 function isEmail(value: string) {
   return value.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
@@ -137,6 +139,7 @@ class UsersController {
     @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
     @InjectRepository(Role) private readonly roles: Repository<Role>,
     private readonly auth: AuthService,
+    private readonly dataSource: DataSource,
   ) {}
 
   @Get()
@@ -157,7 +160,7 @@ class UsersController {
   }
 
   @Post()
-  async create(@Body() body: CreateUserDto) {
+  async create(@Body() body: CreateUserDto, @Req() request: Request) {
     if (
       typeof body.name !== 'string' ||
       !body.name.trim() ||
@@ -174,15 +177,27 @@ class UsersController {
       throw new BadRequestException('ADMIN_EMAIL_IN_USE');
     const role = await this.roles.findOne({ where: { name: body.role ?? 'user' } });
     if (!role) throw new BadRequestException('ADMIN_ROLE_NOT_FOUND');
-    const user = await this.users.save(
-      this.users.create({
-        name: body.name.trim(),
-        email: body.email.toLowerCase(),
-        passwordHash: await hash(body.password!, 12),
-        active: true,
-        roles: [role],
-      }),
-    );
+    const passwordHash = await hash(body.password!, 12);
+    const user = await this.dataSource.transaction(async (manager) => {
+      const saved = await manager.getRepository(AppUser).save(
+        manager.getRepository(AppUser).create({
+          name: body.name.trim(),
+          email: body.email.toLowerCase(),
+          passwordHash,
+          active: true,
+          roles: [role],
+        }),
+      );
+      await appendUserAuditEvent(manager, {
+        subjectUserId: saved.id,
+        actorUserId: readSession(request)?.id,
+        action: 'user.created',
+        resourceType: 'user',
+        resourceId: saved.id,
+        details: { fields: ['name', 'email', 'role', 'active'] },
+      });
+      return saved;
+    });
     await this.auth.ensureDefaultTypes(user.id);
     return {
       id: user.id,
@@ -194,10 +209,16 @@ class UsersController {
   }
 
   @Patch(':id')
-  async update(@Param('id') id: string, @Body() body: UpdateUserDto) {
+  async update(@Param('id') id: string, @Body() body: UpdateUserDto, @Req() request: Request) {
     if (!isUuid(id)) throw new BadRequestException('ADMIN_USER_ID_INVALID');
     const user = await this.users.findOne({ where: { id }, relations: { roles: true } });
     if (!user) throw new NotFoundException('ADMIN_USER_NOT_FOUND');
+    const original = {
+      name: user.name,
+      email: user.email,
+      active: user.active,
+      roles: user.roles.map((role) => role.name),
+    };
     if (body.name !== undefined) {
       if (typeof body.name !== 'string' || !body.name.trim() || body.name.trim().length > 120)
         throw new BadRequestException('ADMIN_INVALID_USER');
@@ -229,7 +250,30 @@ class UsersController {
       if (!role) throw new BadRequestException('ADMIN_ROLE_NOT_FOUND');
       user.roles = [role];
     }
-    const updated = await this.users.save(user);
+    const changedFields = [
+      ...(user.name !== original.name ? ['name'] : []),
+      ...(user.email !== original.email ? ['email'] : []),
+      ...(user.active !== original.active ? ['active'] : []),
+      ...(body.password ? ['password'] : []),
+      ...(user.roles.some((role) => !original.roles.includes(role.name)) ||
+      original.roles.some((role) => !user.roles.some((next) => next.name === role))
+        ? ['role']
+        : []),
+    ];
+    const updated = await this.dataSource.transaction(async (manager) => {
+      const saved = await manager.getRepository(AppUser).save(user);
+      if (changedFields.length) {
+        await appendUserAuditEvent(manager, {
+          subjectUserId: saved.id,
+          actorUserId: readSession(request)?.id,
+          action: 'user.updated',
+          resourceType: 'user',
+          resourceId: saved.id,
+          details: { fields: changedFields },
+        });
+      }
+      return saved;
+    });
     return {
       id: updated.id,
       name: updated.name,
@@ -252,7 +296,17 @@ class UsersController {
     ) {
       throw new ForbiddenException('ADMIN_LAST_ADMIN');
     }
-    await this.users.remove(user);
+    await this.dataSource.transaction(async (manager) => {
+      await appendUserAuditEvent(manager, {
+        subjectUserId: user.id,
+        actorUserId: readSession(request)?.id,
+        action: 'user.deleted',
+        resourceType: 'user',
+        resourceId: user.id,
+        details: { fields: ['account'] },
+      });
+      await manager.getRepository(AppUser).remove(user);
+    });
     return { deleted: true };
   }
 }
@@ -415,8 +469,41 @@ class PermissionsController {
   }
 }
 
+@Controller('v1/admin/user-audit')
+@UseGuards(SessionGuard, AdminGuard)
+class UserAuditController {
+  constructor(
+    @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
+    @InjectRepository(UserAuditEvent)
+    private readonly auditEvents: Repository<UserAuditEvent>,
+  ) {}
+
+  @Get(':userId')
+  async list(@Param('userId') userId: string) {
+    if (!isUuid(userId)) throw new BadRequestException('ADMIN_USER_ID_INVALID');
+    if (!(await this.users.exist({ where: { id: userId } })))
+      throw new NotFoundException('ADMIN_USER_NOT_FOUND');
+    const records = await this.auditEvents.find({
+      where: { subjectUserId: userId },
+      order: { createdAt: 'DESC', auditId: 'DESC' },
+      take: 100,
+    });
+    return records.map((event) => ({
+      id: event.auditId,
+      actorUserId: event.actorUserId,
+      action: event.action,
+      resourceType: event.resourceType,
+      resourceId: event.resourceId,
+      details: event.details,
+      previousHash: event.previousHash,
+      eventHash: event.eventHash,
+      createdAt: event.createdAt,
+    }));
+  }
+}
+
 @Module({
-  imports: [TypeOrmModule.forFeature([AppUser, Role, Permission]), AuthModule],
-  controllers: [UsersController, RolesController, PermissionsController],
+  imports: [TypeOrmModule.forFeature([AppUser, Role, Permission, UserAuditEvent]), AuthModule],
+  controllers: [UsersController, UserAuditController, RolesController, PermissionsController],
 })
 export class AdminModule {}

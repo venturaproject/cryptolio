@@ -189,6 +189,23 @@ Outbox/Inbox are not required for reads, pure in-process calculations, or a
 cache write with no downstream consumer. They are required once such a write
 drives durable alerts or external effects.
 
+## User audit trail
+
+- Audit successful sign-ins, operation create/update/delete/import, and
+  administrative account changes on the server. Never trust a client-submitted
+  audit event.
+- Append the audit row in the same PostgreSQL transaction as the business
+  mutation. Store only identifiers and allowlisted metadata; never persist
+  passwords, tokens, MFA codes, raw request bodies, or free-text operation notes.
+- Audit rows are append-only and use a per-subject SHA-256 hash chain with a
+  unique event hash. Lock the subject user row while appending to serialize
+  concurrent events. Keep audit rows independent of user foreign-key deletion
+  so account deletion does not erase the trail.
+- Expose audit records only through administrator-authorized endpoints and
+  bound the result size. A database owner can still rewrite an unkeyed hash
+  chain; stronger non-repudiation requires a secret-key signature or external
+  periodic anchoring outside the application database.
+
 ## Integrations and resilience
 
 - Always set a timeout, validate data shape/range, and map external errors to
