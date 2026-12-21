@@ -48,6 +48,7 @@ import { GetEurUsdExchangeRate } from './prices/application/use-cases/get-eur-us
 import { GetEurUsdExchangeRateHandler } from './prices/infrastructure/cqrs/get-eur-usd-exchange-rate.handler';
 import { FrankfurterExchangeRateProvider } from './prices/infrastructure/providers/frankfurter-exchange-rate.provider';
 import type { ExchangeRateProvider } from './prices/application/ports/exchange-rate.provider';
+import { OutboxMessage } from './shared/infrastructure/outbox-message.entity';
 
 const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'DOGE', 'SOL', 'ADA'];
 
@@ -227,7 +228,13 @@ class PricesController {
 @Module({
   imports: [
     CqrsModule,
-    TypeOrmModule.forFeature([MarketCatalogCache, AssetQuote, AssetQuoteHistory, AppUser]),
+    TypeOrmModule.forFeature([
+      MarketCatalogCache,
+      AssetQuote,
+      AssetQuoteHistory,
+      AppUser,
+      OutboxMessage,
+    ]),
     AuthModule,
   ],
   controllers: [PricesController],

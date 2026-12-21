@@ -1,9 +1,15 @@
+import { randomUUID } from 'node:crypto';
+
 export class PortfolioGainThresholdCrossedEvent {
+  readonly eventId = randomUUID();
+  readonly eventName = 'PortfolioGainThresholdCrossed';
+  readonly eventVersion = 1;
+
   constructor(
-    public readonly ownerId: string,
-    public readonly thresholdPercent: number,
-    public readonly gainPercent: number,
-    public readonly gainEur: number,
-    public readonly occurredAt: Date,
+    readonly ownerId: string,
+    readonly thresholdPercent: number,
+    readonly gainPercent: number,
+    readonly gainEur: number,
+    readonly occurredAt: Date,
   ) {}
 }

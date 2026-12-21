@@ -1,5 +1,6 @@
 import type { AssetQuoteRepository } from '../ports/asset-quote.repository';
 import type { MarketDataProvider } from '../ports/market-data.provider';
+import { AssetQuotesRefreshedEvent } from '../events/asset-quotes-refreshed.event';
 
 const DEFAULT_SYMBOLS = ['BTC', 'ETH', 'DOGE', 'SOL', 'ADA'];
 
@@ -34,6 +35,7 @@ export class RefreshAssetQuotes {
             ? [{ symbol, priceEur }]
             : [];
         }),
+        new AssetQuotesRefreshedEvent(symbols),
       );
       return true;
     } finally {

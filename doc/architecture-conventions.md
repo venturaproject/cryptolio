@@ -142,30 +142,52 @@ validation, source traceability, and contract tests.
 
 - Name events in the past tense: `OperationRecorded`, `OperationDeleted`,
   `AssetQuotesRefreshed`.
-- Create an event from the aggregate/use case when a valid fact occurs; do not
-  use it as a substitute for a simple internal call.
-- Publish only after commit. Consumers do not retroactively change the
-  originating aggregate.
-- Keep payloads versioned and minimal: `eventId`, `occurredAt`, `aggregateId`,
-  applicable `ownerId`, `version`, and fact data.
+- An aggregate raises domain events when an invariant-protecting business fact
+  occurs. The application use case collects those facts; it does not invent
+  domain events to replace ordinary method calls.
+- Keep domain events independent of NestJS and persistence. Their payloads are
+  immutable and minimal; the integration envelope adds `eventId`,
+  `occurredAt`, `aggregateId`, applicable `ownerId`, schema `version`, and
+  fact data.
+- Never publish before the originating transaction commits. For durable
+  publication, the application use case supplies the event to an atomic
+  persistence port; its infrastructure adapter commits state and the Outbox
+  record together. Do not publish from a repository after a separate save.
 - Use integration events when crossing bounded contexts or publishing
   contracts outside the process.
-- Do not introduce an in-memory bus as if it guaranteed delivery.
+- Nest's in-memory `EventBus` may be used only for explicitly best-effort,
+  process-local notifications. It is not a domain-event delivery mechanism and
+  must not be used for notifications, email, or other effects that need retry
+  or crash recovery.
 
 ## Inbox / Outbox
 
-Use a Transactional Outbox when an event/email/queue message must be published
-even if the process crashes after the transaction commits. Write the Outbox
-record and domain change in the same transaction, then dispatch asynchronously.
+Use a Transactional Outbox whenever committed state changes trigger a
+cross-module or external effect, or when publication must survive a process
+crash. Write the Outbox record and domain change in the same PostgreSQL
+transaction, then dispatch asynchronously. Use PostgreSQL polling/locking
+(`FOR UPDATE SKIP LOCKED` or an equivalent lease) so multiple workers can run
+without claiming the same message.
 
-Use an Inbox for consumers that may receive retries or duplicates. A unique
-constraint on `consumer + eventId` must make processing idempotent together
-with the local effect.
+Outbox delivery is at-least-once, not exactly-once. A consumer must use an
+Inbox record with a unique `(consumer, eventId)` and commit that record in the
+same transaction as its local effects. Retried messages then cannot duplicate
+those effects. Processing failures are retried with bounded backoff; exhausted
+messages remain inspectable and alertable rather than being silently dropped.
+Worker operations must expose pending/failed counts and oldest-message age, and
+provide a documented, audited replay procedure for failed messages.
 
-An Outbox is not required for reads, purely local changes, or a cache that can
-be rebuilt from its provider. Specifically, refreshing a quote and updating
-`asset_quotes` is a retryable local write; if external alerts are later added,
-persist the event/alert transactionally before sending it.
+External effects cannot generally be committed atomically with PostgreSQL.
+For email, first commit an email-delivery request to the Outbox, then send it
+from a worker. SMTP delivery can still duplicate if the process crashes after
+the provider accepts the message but before success is recorded; use a stable
+message ID where supported and document this at-least-once boundary.
+Do not mark an Inbox record before SMTP acceptance: that would risk losing
+delivery.
+
+Outbox/Inbox are not required for reads, pure in-process calculations, or a
+cache write with no downstream consumer. They are required once such a write
+drives durable alerts or external effects.
 
 ## Integrations and resilience
 

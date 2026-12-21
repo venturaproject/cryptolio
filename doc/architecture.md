@@ -114,24 +114,36 @@ retention policy.
 
 ## Events, Inbox, and Outbox
 
-Domain events describe facts that have already happened (`OperationRecorded`,
-`OperationUpdated`, `AssetQuotesRefreshed`), not commands. Publish them only
-after the aggregate transaction commits.
+Domain events are immutable facts raised by the domain when an invariant-
+protecting change occurs. Application use cases coordinate their persistence;
+infrastructure does not publish an in-memory event after an unrelated commit.
+Event payloads are versioned and carry stable identity and occurrence metadata.
 
-Do not add Inbox/Outbox as empty infrastructure. They become necessary when a
-use case must reliably produce an external side effect (for example, alerts,
-email, synchronization, or queue publication) and the PostgreSQL write and
-publication must not be lost independently. In that case:
+Any state change that drives cross-module alerts or external effects must write
+an Outbox record in the same PostgreSQL transaction as the state change. A
+database-polling worker dispatches records with retries and safe concurrent
+claims. Consumers use a unique `(consumer, eventId)` Inbox record committed
+atomically with their local effects. Delivery is at-least-once; SMTP in
+particular cannot provide exactly-once delivery across a process crash.
 
-- Write the Outbox record in the same transaction as the domain change.
-- A worker publishes and marks the message, with retries and idempotency.
-- The Inbox records a unique `eventId` before processing to prevent duplicates.
-- Handlers tolerate at-least-once delivery.
-- Messages include a version, aggregate ID, timestamp, and stable payload.
+The current quote refresh drives portfolio alert evaluation and email
+notifications, so it is not merely a cache write: its downstream event must be
+durable. Nest's in-memory `EventBus` does not provide that guarantee and must
+not be used for this flow. See
+[architecture-conventions.md](architecture-conventions.md#inbox--outbox) for
+transaction, retry, and idempotency requirements.
 
-Today's quote refresh only writes its snapshot and has no downstream consumers,
-so it does not need Inbox/Outbox. Do not imply durable delivery guarantees from
-in-memory events.
+`AssetQuotesRefreshed` means “evaluate the latest committed quote state when
+this message is handled”; it is a trigger, not a quote snapshot or historical
+fact. Concurrent alert evaluations lock preferences in owner order so threshold
+crossings are serialized per owner. The SMTP request carries a stable Message-ID
+derived from its source event, but SMTP remains at-least-once.
+
+The worker reports pending/failed counts and the age of the oldest pending
+message. Operators should inspect `event_outbox` before replaying a failed
+message; a replay must clear `failed_at`, reset `attempts`, clear `last_error`,
+and set `available_at = now()` for the selected `event_id`, and must be recorded
+in the operational audit trail.
 
 ## Deployment
 

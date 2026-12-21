@@ -5,6 +5,7 @@ export type OutgoingEmail = {
   subject: string;
   text: string;
   html: string;
+  messageId?: string;
 };
 
 export interface EmailSender {

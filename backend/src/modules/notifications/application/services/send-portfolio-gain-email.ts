@@ -12,6 +12,7 @@ export class SendPortfolioGainEmail {
     gainPercent: number;
     currency: 'EUR' | 'USD';
     eurUsdRate?: number;
+    messageId?: string;
   }) {
     const percentage = input.gainPercent.toFixed(2);
     const threshold = input.thresholdPercent.toFixed(2);
@@ -28,6 +29,12 @@ export class SendPortfolioGainEmail {
       'This estimate uses the latest available market quotes.',
     ].join('\n');
     const html = `<div style="font-family:Arial,sans-serif;line-height:1.6;color:#18181b"><h2>Portfolio return threshold reached</h2><p>Your portfolio crossed your configured return threshold.</p><p><strong>Current return:</strong> ${percentage}% (threshold: ${threshold}%)<br><strong>Estimated gain:</strong> ${gain}</p><p style="color:#71717a;font-size:12px">This estimate uses the latest available market quotes.</p></div>`;
-    return this.emailSender.send({ to: input.to, subject, text, html });
+    return this.emailSender.send({
+      to: input.to,
+      subject,
+      text,
+      html,
+      ...(input.messageId ? { messageId: input.messageId } : {}),
+    });
   }
 }

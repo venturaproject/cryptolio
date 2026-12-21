@@ -27,6 +27,7 @@ export class SmtpEmailSender implements EmailSender {
 
     try {
       await transport.sendMail({
+        ...(email.messageId ? { messageId: email.messageId } : {}),
         from: {
           name: process.env.SMTP_FROM_NAME?.trim() || 'Cryptolio',
           address: from,

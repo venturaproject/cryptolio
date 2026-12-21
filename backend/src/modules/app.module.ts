@@ -32,6 +32,8 @@ import { ApiAccessModule } from './api-access/api-access.module';
 import { ApiClient, ApiClientToken } from './api-access/api-client.entity';
 import { McpOAuthAuthorization, McpOAuthClient, McpOAuthToken } from './mcp/mcp-oauth.entity';
 import { McpModule } from './mcp/mcp.module';
+import { OutboxMessage } from './shared/infrastructure/outbox-message.entity';
+import { InboxMessage } from './shared/infrastructure/inbox-message.entity';
 
 @Module({
   controllers: [HealthController],
@@ -68,6 +70,8 @@ import { McpModule } from './mcp/mcp.module';
         McpOAuthClient,
         McpOAuthAuthorization,
         McpOAuthToken,
+        OutboxMessage,
+        InboxMessage,
       ],
       synchronize: process.env.NODE_ENV !== 'production',
       retryAttempts: 20,

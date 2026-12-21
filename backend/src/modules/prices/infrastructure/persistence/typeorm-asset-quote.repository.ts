@@ -5,6 +5,8 @@ import { AssetQuote as AssetQuoteRow } from '../../../asset-quote.entity';
 import { AssetQuoteHistory } from '../../../asset-quote-history.entity';
 import type { AssetQuoteRepository } from '../../application/ports/asset-quote.repository';
 import type { AssetQuote } from '../../domain/asset-quote';
+import type { AssetQuotesRefreshedEvent } from '../../application/events/asset-quotes-refreshed.event';
+import { OutboxMessage } from '../../../shared/infrastructure/outbox-message.entity';
 
 @Injectable()
 export class TypeOrmAssetQuoteRepository implements AssetQuoteRepository {
@@ -29,22 +31,40 @@ export class TypeOrmAssetQuoteRepository implements AssetQuoteRepository {
       .then((rows) => rows.map(({ symbol }) => symbol));
   }
 
-  async saveMany(quotes: Array<Pick<AssetQuote, 'symbol' | 'priceEur'>>) {
-    if (!quotes.length) return;
+  async saveMany(
+    quotes: Array<Pick<AssetQuote, 'symbol' | 'priceEur'>>,
+    event: AssetQuotesRefreshedEvent,
+  ) {
     const capturedAt = new Date();
     capturedAt.setUTCMinutes(0, 0, 0);
-    await this.rows.save(
-      quotes.map(({ symbol, priceEur }) =>
-        this.rows.create({ symbol, priceEur: String(priceEur) }),
-      ),
-    );
-    await this.history.upsert(
-      quotes.map(({ symbol, priceEur }) => ({
-        symbol,
-        capturedAt,
-        priceEur: String(priceEur),
-      })),
-      { conflictPaths: ['symbol', 'capturedAt'] },
-    );
+    await this.rows.manager.transaction(async (manager) => {
+      if (quotes.length) {
+        const rows = manager.getRepository(AssetQuoteRow);
+        const history = manager.getRepository(AssetQuoteHistory);
+        await rows.save(
+          quotes.map(({ symbol, priceEur }) => rows.create({ symbol, priceEur: String(priceEur) })),
+        );
+        await history.upsert(
+          quotes.map(({ symbol, priceEur }) => ({
+            symbol,
+            capturedAt,
+            priceEur: String(priceEur),
+          })),
+          { conflictPaths: ['symbol', 'capturedAt'] },
+        );
+      }
+      await manager.getRepository(OutboxMessage).insert({
+        eventId: event.eventId,
+        eventName: event.eventName,
+        eventVersion: event.eventVersion,
+        aggregateId: event.aggregateId,
+        ownerId: event.ownerId,
+        occurredAt: event.occurredAt,
+        payload: {
+          symbols: event.symbols,
+          semantics: 'evaluate-latest-committed-quotes',
+        },
+      });
+    });
   }
 }
