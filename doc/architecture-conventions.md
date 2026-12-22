@@ -66,6 +66,22 @@ entities or application DTOs in the adapter.
 - Global administrative actions are explicit and separate from user-owned
   access.
 
+### Authentication and authorization
+
+- HTTP guards establish identity and transport-level authentication. They are
+  not the sole enforcement point for business permissions.
+- Application use cases enforce authorization for the requested resource and
+  action, so the same policy applies when called from HTTP, jobs, or other
+  application entry points.
+- Keep authorization policies in the owning capability and model permissions
+  by action/context (for example, `downloadPdf` versus `sendEmail`), rather than
+  treating an administrator role as blanket access.
+- Use a small application policy when several use cases need the same
+  capability matrix. Keep action-specific differences explicit and unit-test
+  owner, administrator, unrelated-user, and missing-resource cases.
+- Return indistinguishable not-found failures when revealing resource existence
+  would disclose another user's data.
+
 ## Repository
 
 A Repository is a domain/application port that expresses operations over

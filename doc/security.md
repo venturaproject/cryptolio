@@ -136,7 +136,7 @@ RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
 ### TLS reverse proxy
 
 The public Nginx/edge must serve TLS 1.2 or newer, redirect HTTP to HTTPS,
-enforce HSTS, cap request bodies at 32 KB, and proxy `/api/` only to
+enforce HSTS, and cap request bodies at 32 KB. Proxy `/api/` only to
 `http://127.0.0.1:3001`. It must set (not append untrusted client values for)
 `Host`, `X-Real-IP`, `X-Forwarded-For`, and `X-Forwarded-Proto`. Permit only
 ports 80/443 at the public firewall; restrict SSH to trusted administrator

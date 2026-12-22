@@ -14,6 +14,11 @@ export class SmtpEmailSender implements EmailSender {
 
     const username = process.env.SMTP_USERNAME?.trim();
     const password = process.env.SMTP_PASSWORD;
+    const localMailpit =
+      port === 1025 && ['localhost', '127.0.0.1', 'mailpit'].includes(host.toLowerCase());
+    if ((!username && !localMailpit) || Boolean(username) !== Boolean(password)) {
+      throw new Error('SMTP_CONFIGURATION_INCOMPLETE');
+    }
     const transport = createTransport({
       host,
       port,
@@ -36,6 +41,14 @@ export class SmtpEmailSender implements EmailSender {
         subject: email.subject,
         text: email.text,
         html: email.html,
+        ...(email.attachments
+          ? {
+              attachments: email.attachments.map((attachment) => ({
+                ...attachment,
+                content: Buffer.from(attachment.content),
+              })),
+            }
+          : {}),
       });
     } finally {
       transport.close();

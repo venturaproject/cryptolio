@@ -11,6 +11,9 @@ import {
   Post,
   Put,
   Req,
+  Query,
+  Res,
+  StreamableFile,
   ServiceUnavailableException,
   UnauthorizedException,
   UseGuards,
@@ -18,11 +21,13 @@ import {
 import { CommandBus, QueryBus } from '@nestjs/cqrs';
 import { Throttle } from '@nestjs/throttler';
 import type { Request } from 'express';
+import type { Response } from 'express';
 import { readSession, SessionGuard } from '../../auth.module';
 import {
   CreateOperationCommand,
   CreateOperationTypeCommand,
   DeleteOperationCommand,
+  GenerateOperationPdfQuery,
   GetAssetPreferencesQuery,
   ImportPurchasesCommand,
   ListOperationTypesQuery,
@@ -38,9 +43,12 @@ import {
   CreateOperationDto,
   ImportPurchasesDto,
   OperationTypeDto,
+  SendOperationEmailDto,
+  OperationPdfQueryDto,
   UpdateOperationDto,
 } from './operations.dto';
 import { CurrencyPresentationService } from '../../currency/currency-presentation.service';
+import { SendOperationEmail } from '../application/send-operation-email';
 
 @Controller('operations')
 @UseGuards(SessionGuard)
@@ -49,6 +57,7 @@ export class OperationsController {
     private readonly commands: CommandBus,
     private readonly queries: QueryBus,
     private readonly currencyPresentation: CurrencyPresentationService,
+    private readonly sendOperationEmail: SendOperationEmail,
   ) {}
 
   private actor(request: Request) {
@@ -166,6 +175,45 @@ export class OperationsController {
       operation as Parameters<CurrencyPresentationService['operation']>[0],
       currency,
     );
+  }
+
+  @Post(':id/email')
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  sendEmail(
+    @Req() request: Request,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Body() body: SendOperationEmailDto,
+  ) {
+    return this.dispatch(
+      this.sendOperationEmail.execute(
+        this.actor(request),
+        id,
+        body.recipient,
+        body.attachPdf ?? false,
+        body.language ?? 'es',
+      ),
+    );
+  }
+
+  @Get(':id/pdf')
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  async downloadPdf(
+    @Req() request: Request,
+    @Param('id', new ParseUUIDPipe()) id: string,
+    @Query() query: OperationPdfQueryDto,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const pdf = await this.dispatch(
+      this.queries.execute(
+        new GenerateOperationPdfQuery(this.actor(request), id, query.language ?? 'es'),
+      ),
+    );
+    response.set({
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="cryptolio-operation-${id}.pdf"`,
+      'Cache-Control': 'private, no-store',
+    });
+    return new StreamableFile(pdf);
   }
 
   @Delete(':id')

@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { flexRender, type Table as TableInstance } from '@tanstack/react-table';
 import {
   ArrowDownLeft,
   ArrowUpRight,
   Download,
   FileText,
+  Mail,
   MoreVertical,
   Pencil,
   Plus,
@@ -22,6 +24,7 @@ import { OperationPriceComparison } from '@/components/operations/operation-pric
 import { OperationsBulkActions } from '@/components/data-table/operations-bulk-actions';
 import { DataTableFrame } from '@/components/data-table/data-table-frame';
 import { DataTableViewOptions } from '@/components/data-table/data-table-view-options';
+import { SendOperationEmailDialog } from '@/components/operations/send-operation-email-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -76,6 +79,7 @@ export function OperationsPage({
   assetLogo,
   formatCurrency,
   formatPortfolioCurrency,
+  userEmail,
 }: {
   operations: OperationsPageOperation[];
   operationTypes: OperationsPageType[];
@@ -100,74 +104,18 @@ export function OperationsPage({
   assetLogo: (symbol: string) => string | null | undefined;
   formatCurrency: (value: number) => string;
   formatPortfolioCurrency: (value: number) => string;
+  userEmail: string;
 }) {
   const { t, language } = useI18n();
-  const quantityFmt = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 0 });
+  const [emailOperation, setEmailOperation] = useState<OperationsPageOperation | null>(null);
   const symbols = [...new Set(operations.map((operation) => operation.symbol))].sort();
-  const exportOperationPdf = (
-    operation: OperationsPageOperation,
-    typeName: string,
-    priceChange?: OperationPriceChange,
-  ) => {
-    const source =
-      operation.priceQuoteSource === 'manual'
-        ? t('operation.quoteSourceManual')
-        : operation.priceQuoteSource === 'coingecko-daily'
-          ? t('operation.quoteSourceHistorical')
-          : operation.priceQuoteSource === 'coingecko-spot'
-            ? t('operation.quoteSourceMarket')
-            : (operation.priceQuoteSource ?? '');
-    const unitPrice = Number(operation.unitPriceEur);
-    const opened = printOperation(
-      {
-        id: operation.id,
-        type: operation.type,
-        typeName,
-        typeColor: operationTypes.find((candidate) => candidate.code === operation.type)?.color,
-        symbol: operation.symbol,
-        assetName: operation.symbol,
-        assetLogo: assetLogo(operation.symbol),
-        date: new Date(`${operation.date}T12:00:00`).toLocaleDateString(
-          language === 'es' ? 'es-ES' : 'en-US',
-          { day: '2-digit', month: 'long', year: 'numeric' },
-        ),
-        quantity: quantityFmt.format(Number(operation.quantity)),
-        unitPrice: formatCurrency(unitPrice),
-        fee: formatPortfolioCurrency(Number(operation.feeEur)),
-        total: formatPortfolioCurrency(operationTotals[operation.id] ?? 0),
-        notes: operation.notes,
-        priceQuotedAt: operation.priceQuotedAt
-          ? new Date(operation.priceQuotedAt).toLocaleString(language === 'es' ? 'es-ES' : 'en-US')
-          : '',
-        priceQuoteSource: source,
-        currentQuote: priceChange ? formatPortfolioCurrency(priceChange.currentPrice) : '',
-        priceChange: priceChange
-          ? `${formatPortfolioCurrency(priceChange.difference)} (${priceChange.percent > 0 ? '+' : ''}${priceChange.percent.toFixed(2)}%)`
-          : '',
-      },
-      {
-        language,
-        documentTitle: t('operation.pdfTitle'),
-        eyebrow: t('operation.pdfEyebrow'),
-        details: t('operation.detailsTitle'),
-        operationId: t('operation.id'),
-        asset: t('operation.asset'),
-        type: t('operation.type'),
-        date: t('operation.date'),
-        quantity: t('operation.quantity'),
-        unitPrice: t('operation.unitPrice'),
-        fee: t('operation.pdfFee'),
-        total: t('operation.total'),
-        notes: t('operation.pdfNotes'),
-        quoteDate: t('operation.pdfQuoteDate'),
-        quoteSource: t('operation.pdfQuoteSource'),
-        currentQuote: t('operation.currentQuote'),
-        priceChange: t('operation.priceChange'),
-        noNotes: t('operation.pdfNoNotes'),
-        footer: t('operation.pdfFooter'),
-      },
+  const exportOperationPdf = (operation: OperationsPageOperation) => {
+    void printOperation(operation.id, language).catch(() =>
+      toast.error(t('operation.pdfDownloadFailed')),
     );
-    if (!opened) toast.error(t('operation.pdfPopupBlocked'));
+  };
+  const openEmailDialog = (operation: OperationsPageOperation) => {
+    setEmailOperation(operation);
   };
 
   return (
@@ -177,6 +125,18 @@ export function OperationsPage({
         onOpenChange={onImportOpenChange}
         onImported={onImported}
       />
+      {emailOperation && (
+        <SendOperationEmailDialog
+          key={emailOperation.id}
+          open
+          onOpenChange={(open) => {
+            if (!open) setEmailOperation(null);
+          }}
+          operationId={emailOperation.id}
+          operationDescription={`${emailOperation.symbol} · ${emailOperation.date}`}
+          userEmail={userEmail}
+        />
+      )}
       <section
         id="operations"
         className="flex flex-col gap-4 pt-3 sm:flex-row sm:items-end sm:justify-between"
@@ -450,18 +410,13 @@ export function OperationsPage({
                                 <Pencil />
                                 {t('operation.editTitle')}
                               </DropdownMenuItem>
-                              <DropdownMenuItem
-                                onClick={() =>
-                                  exportOperationPdf(
-                                    operation,
-                                    type?.name ??
-                                      (effect === 'BUY' ? t('dashboard.buy') : t('dashboard.sell')),
-                                    priceChange,
-                                  )
-                                }
-                              >
+                              <DropdownMenuItem onClick={() => exportOperationPdf(operation)}>
                                 <FileText />
                                 {t('operation.exportPdf')}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => openEmailDialog(operation)}>
+                                <Mail />
+                                {t('operation.emailSend')}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem

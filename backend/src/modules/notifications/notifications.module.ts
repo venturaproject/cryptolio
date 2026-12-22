@@ -30,6 +30,23 @@ import { SmtpEmailSender } from './infrastructure/smtp-email-sender';
 import { NotificationOutboxWorker } from './infrastructure/outbox/notification-outbox-worker';
 import { InboxMessage } from '../shared/infrastructure/inbox-message.entity';
 import { OutboxMessage } from '../shared/infrastructure/outbox-message.entity';
+import { EMAIL_DELIVERY_QUEUE } from './application/ports/email-delivery-queue';
+import { TypeOrmEmailDeliveryQueue } from './infrastructure/outbox/typeorm-email-delivery-queue';
+
+const isEmailDeliveryConfigured = () => {
+  const host = process.env.SMTP_HOST?.trim().toLowerCase();
+  const port = Number(process.env.SMTP_PORT ?? 587);
+  const username = process.env.SMTP_USERNAME?.trim();
+  const password = process.env.SMTP_PASSWORD;
+  const authenticated = Boolean(username && password);
+  const localMailpit = port === 1025 && ['localhost', '127.0.0.1', 'mailpit'].includes(host ?? '');
+  return Boolean(
+    host &&
+    process.env.SMTP_FROM?.trim() &&
+    (authenticated || localMailpit) &&
+    Boolean(username) === Boolean(password),
+  );
+};
 
 class UpdatePortfolioAlertDto {
   @IsBoolean()
@@ -99,12 +116,7 @@ class NotificationsController {
     return {
       enabled: preference?.enabled ?? true,
       emailEnabled: preference?.emailEnabled ?? false,
-      emailConfigured: Boolean(
-        process.env.SMTP_HOST?.trim() &&
-        process.env.SMTP_FROM?.trim() &&
-        process.env.SMTP_USERNAME?.trim() &&
-        process.env.SMTP_PASSWORD,
-      ),
+      emailConfigured: isEmailDeliveryConfigured(),
       thresholdPercent: Number(preference?.thresholdPercent ?? 5),
     };
   }
@@ -140,12 +152,7 @@ class NotificationsController {
     return {
       enabled: saved.enabled,
       emailEnabled: saved.emailEnabled,
-      emailConfigured: Boolean(
-        process.env.SMTP_HOST?.trim() &&
-        process.env.SMTP_FROM?.trim() &&
-        process.env.SMTP_USERNAME?.trim() &&
-        process.env.SMTP_PASSWORD,
-      ),
+      emailConfigured: isEmailDeliveryConfigured(),
       thresholdPercent: Number(saved.thresholdPercent),
     };
   }
@@ -198,7 +205,10 @@ class NotificationsController {
     NotificationOutboxWorker,
     SendPortfolioGainEmail,
     SmtpEmailSender,
+    TypeOrmEmailDeliveryQueue,
     { provide: EMAIL_SENDER, useExisting: SmtpEmailSender },
+    { provide: EMAIL_DELIVERY_QUEUE, useExisting: TypeOrmEmailDeliveryQueue },
   ],
+  exports: [EMAIL_SENDER, EMAIL_DELIVERY_QUEUE],
 })
 export class NotificationsModule {}

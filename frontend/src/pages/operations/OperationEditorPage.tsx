@@ -1,6 +1,6 @@
 import type { Dispatch, FormEvent, SetStateAction } from 'react';
-import { useMemo } from 'react';
-import { Check, ChevronLeft, FileText, MoreVertical, Pencil, Plus } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Check, ChevronLeft, FileText, Mail, MoreVertical, Pencil, Plus } from 'lucide-react';
 import { Currency } from '@/domain/currency';
 import { useI18n } from '@/i18n/context';
 import type { CryptoAssetOption } from '@/components/operations/asset-selector';
@@ -25,6 +25,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { OperationSummaryCard } from '@/components/operations/operation-summary-card';
+import { SendOperationEmailDialog } from '@/components/operations/send-operation-email-dialog';
 import {
   OperationTypeManagerDialog,
   type OperationTypeDraft,
@@ -86,6 +87,8 @@ export function OperationEditor({
   onSaveType,
   onEditType,
   onCancelEditType,
+  userEmail,
+  hasUnsavedChanges,
 }: {
   editingOperation: OperationsPageOperation | null;
   creatingOperation: boolean;
@@ -123,8 +126,11 @@ export function OperationEditor({
   onSaveType: () => void;
   onEditType: (type: OperationTypeOption) => void;
   onCancelEditType: () => void;
+  userEmail: string;
+  hasUnsavedChanges: boolean;
 }) {
   const { t, language } = useI18n();
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const formOperationEffect =
     availableOperationTypes.find((type) => type.code === form.type)?.effect ??
     (form.type === 'BUY' ? 'BUY' : 'SELL');
@@ -144,77 +150,22 @@ export function OperationEditor({
   );
   const exportOperationPdf = () => {
     if (!editingOperation) return;
-    const source =
-      editingOperation.priceQuoteSource === 'manual'
-        ? t('operation.quoteSourceManual')
-        : editingOperation.priceQuoteSource === 'coingecko-daily'
-          ? t('operation.quoteSourceHistorical')
-          : editingOperation.priceQuoteSource === 'coingecko-spot'
-            ? t('operation.quoteSourceMarket')
-            : (editingOperation.priceQuoteSource ?? '');
-    const currentPrice = currentOperationPrice;
-    const unitPrice = Number(displayedUnitPrice) || 0;
-    const change =
-      currentPrice != null && unitPrice > 0
-        ? `${formatCurrency(currentPrice - unitPrice)} (${(currentPrice - unitPrice) / unitPrice > 0 ? '+' : ''}${(((currentPrice - unitPrice) / unitPrice) * 100).toFixed(2)}%)`
-        : '';
-    const opened = printOperation(
-      {
-        id: editingOperation.id,
-        type: form.type,
-        typeName: formOperationTypeName,
-        typeColor: availableOperationTypes.find((type) => type.code === form.type)?.color,
-        symbol: form.symbol,
-        assetName: assetName(form.symbol),
-        assetLogo: assetLogo(form.symbol),
-        date: form.date
-          ? new Date(`${form.date}T12:00:00`).toLocaleDateString(locale, {
-              day: '2-digit',
-              month: 'long',
-              year: 'numeric',
-            })
-          : '',
-        quantity: new Intl.NumberFormat(locale, { maximumFractionDigits: 12 }).format(
-          Number(form.quantity) || 0,
-        ),
-        unitPrice: formatCurrency(unitPrice),
-        fee: formatCurrency(Number(feeEurInput) || 0),
-        total: formatCurrency(formTotal),
-        notes: form.notes,
-        priceQuotedAt: editingOperation.priceQuotedAt
-          ? new Date(editingOperation.priceQuotedAt).toLocaleString(locale)
-          : '',
-        priceQuoteSource: source,
-        currentQuote: currentPrice == null ? '' : formatCurrency(currentPrice),
-        priceChange: change,
-      },
-      {
-        language,
-        documentTitle: t('operation.pdfTitle'),
-        eyebrow: t('operation.pdfEyebrow'),
-        details: t('operation.detailsTitle'),
-        operationId: t('operation.id'),
-        asset: t('operation.asset'),
-        type: t('operation.type'),
-        date: t('operation.date'),
-        quantity: t('operation.quantity'),
-        unitPrice: t('operation.unitPrice'),
-        fee: t('operation.pdfFee'),
-        total: t('operation.total'),
-        notes: t('operation.pdfNotes'),
-        quoteDate: t('operation.pdfQuoteDate'),
-        quoteSource: t('operation.pdfQuoteSource'),
-        currentQuote: t('operation.currentQuote'),
-        priceChange: t('operation.priceChange'),
-        noNotes: t('operation.pdfNoNotes'),
-        footer: t('operation.pdfFooter'),
-      },
+    void printOperation(editingOperation.id, language).catch(() =>
+      toast.error(t('operation.pdfDownloadFailed')),
     );
-    if (!opened) toast.error(t('operation.pdfPopupBlocked'));
   };
-
   return (
     <form onSubmit={onSubmit} className="grid gap-4">
+      {emailDialogOpen && editingOperation && (
+        <SendOperationEmailDialog
+          key={editingOperation.id}
+          open
+          onOpenChange={setEmailDialogOpen}
+          operationId={editingOperation.id}
+          operationDescription={`${editingOperation.symbol} · ${editingOperation.date}`}
+          userEmail={userEmail}
+        />
+      )}
       <div className="flex items-center gap-3">
         <Button
           type="button"
@@ -255,9 +206,16 @@ export function OperationEditor({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-48">
-              <DropdownMenuItem onClick={exportOperationPdf}>
+              <DropdownMenuItem disabled={hasUnsavedChanges} onClick={exportOperationPdf}>
                 <FileText />
                 {t('operation.exportPdf')}
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                disabled={hasUnsavedChanges}
+                onClick={() => setEmailDialogOpen(true)}
+              >
+                <Mail />
+                {t(hasUnsavedChanges ? 'operation.emailSaveBeforeSend' : 'operation.emailSend')}
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>

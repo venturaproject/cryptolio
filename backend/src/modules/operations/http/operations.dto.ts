@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsEmail,
   IsIn,
   IsObject,
   IsOptional,
@@ -108,4 +109,25 @@ export class OperationTypeDto {
 export class AssetPreferencesDto {
   @IsObject()
   settings!: Record<string, unknown>;
+}
+
+export class SendOperationEmailDto {
+  @IsOptional()
+  @IsEmail()
+  @MaxLength(254)
+  recipient?: string;
+
+  @IsOptional()
+  @IsBoolean()
+  attachPdf?: boolean;
+
+  @IsOptional()
+  @IsIn(['es', 'en'])
+  language?: 'es' | 'en';
+}
+
+export class OperationPdfQueryDto {
+  @IsOptional()
+  @IsIn(['es', 'en'])
+  language?: 'es' | 'en';
 }

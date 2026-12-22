@@ -10,6 +10,7 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
+            { name: 'react-server-vendor', test: /node_modules\/react-dom\/server/ },
             { name: 'react-vendor', test: /node_modules\/(react|react-dom|scheduler)\// },
             { name: 'tanstack-vendor', test: /node_modules\/@tanstack\// },
             { name: 'radix-vendor', test: /node_modules\/@radix-ui\// },

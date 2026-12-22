@@ -5,6 +5,7 @@ import { In, Repository } from 'typeorm';
 import { AssetPreference } from '../../../asset-preference.entity';
 import { Operation } from '../../../operation.entity';
 import { OperationType } from '../../../operation-type.entity';
+import { AppUser } from '../../../user.entity';
 import type {
   OperationRecord,
   OperationTypeRecord,
@@ -44,6 +45,7 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
     @InjectRepository(OperationType) private readonly types: Repository<OperationType>,
     @InjectRepository(AssetPreference)
     private readonly preferences: Repository<AssetPreference>,
+    @InjectRepository(AppUser) private readonly users: Repository<AppUser>,
   ) {}
 
   async findOperations(ownerId: string, includeAllOwners: boolean) {
@@ -57,6 +59,11 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
   async findOperation(id: string) {
     const record = await this.operations.findOne({ where: { id } });
     return record ? toOperationRecord(record) : null;
+  }
+
+  async findUserEmail(userId: string) {
+    const user = await this.users.findOne({ where: { id: userId }, select: { email: true } });
+    return user?.email ?? null;
   }
 
   async saveOperation(operation: Partial<OperationRecord>, audit: OperationAuditContext) {

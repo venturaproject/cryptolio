@@ -6,6 +6,7 @@ export type OutgoingEmail = {
   text: string;
   html: string;
   messageId?: string;
+  attachments?: Array<{ filename: string; content: Uint8Array; contentType: string }>;
 };
 
 export interface EmailSender {

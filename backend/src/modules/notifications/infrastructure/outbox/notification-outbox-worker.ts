@@ -17,6 +17,7 @@ import {
   crossedPortfolioThreshold,
 } from '../../domain/portfolio-performance';
 import { SendPortfolioGainEmail } from '../../application/services/send-portfolio-gain-email';
+import { EMAIL_SENDER, type EmailSender } from '../../application/ports/email-sender';
 import { Notification } from '../../notification.entity';
 import { PortfolioAlertPreference } from '../../portfolio-alert-preference.entity';
 import { InboxMessage } from '../../../shared/infrastructure/inbox-message.entity';
@@ -49,6 +50,7 @@ export class NotificationOutboxWorker {
     private readonly preferences: Repository<PortfolioAlertPreference>,
     private readonly sendPortfolioGainEmail: SendPortfolioGainEmail,
     @Inject(EXCHANGE_RATE_PROVIDER) private readonly exchangeRates: ExchangeRateProvider,
+    @Inject(EMAIL_SENDER) private readonly emailSender: EmailSender,
   ) {}
 
   @Interval(OUTBOX_POLL_INTERVAL_MS)
@@ -72,6 +74,9 @@ export class NotificationOutboxWorker {
           } else if (message.event_name === 'PortfolioGainThresholdEmailRequested') {
             // eslint-disable-next-line no-await-in-loop
             await this.deliverThresholdEmail(message);
+          } else if (message.event_name === 'EmailDeliveryRequested') {
+            // eslint-disable-next-line no-await-in-loop
+            await this.deliverQueuedEmail(message);
           } else {
             // eslint-disable-next-line no-await-in-loop
             await this.failPermanently(message, 'Unsupported event name');
@@ -328,6 +333,66 @@ export class NotificationOutboxWorker {
       ...(eurUsdRate ? { eurUsdRate } : {}),
     });
     await this.markProcessedOutsideTransaction(message.event_id);
+  }
+
+  private async deliverQueuedEmail(message: ClaimedMessage) {
+    const duplicate = await this.dataSource.getRepository(InboxMessage).findOne({
+      where: { consumerName: 'email-delivery', eventId: message.event_id },
+      select: { eventId: true },
+    });
+    if (duplicate) {
+      await this.markProcessedOutsideTransaction(message.event_id);
+      return;
+    }
+
+    const payload = message.payload;
+    if (
+      typeof payload.to !== 'string' ||
+      typeof payload.subject !== 'string' ||
+      typeof payload.text !== 'string' ||
+      typeof payload.html !== 'string'
+    ) {
+      throw new Error('Invalid email delivery payload');
+    }
+    const attachments = payload.attachments;
+    if (attachments !== undefined && !Array.isArray(attachments)) {
+      throw new Error('Invalid email attachment payload');
+    }
+    const parsedAttachments = (attachments ?? []).map((attachment) => {
+      if (
+        typeof attachment !== 'object' ||
+        attachment === null ||
+        !('filename' in attachment) ||
+        typeof attachment.filename !== 'string' ||
+        !('contentType' in attachment) ||
+        typeof attachment.contentType !== 'string' ||
+        !('contentBase64' in attachment) ||
+        typeof attachment.contentBase64 !== 'string'
+      ) {
+        throw new Error('Invalid email attachment payload');
+      }
+      return {
+        filename: attachment.filename,
+        contentType: attachment.contentType,
+        content: Buffer.from(attachment.contentBase64, 'base64'),
+      };
+    });
+
+    await this.emailSender.send({
+      to: payload.to,
+      subject: payload.subject,
+      text: payload.text,
+      html: payload.html,
+      messageId: `<${message.event_id}@cryptolio>`,
+      ...(parsedAttachments.length ? { attachments: parsedAttachments } : {}),
+    });
+    await this.dataSource.transaction(async (manager) => {
+      await manager.getRepository(InboxMessage).insert({
+        consumerName: 'email-delivery',
+        eventId: message.event_id,
+      });
+      await this.markProcessed(manager, message.event_id);
+    });
   }
 
   private insertInbox(manager: EntityManager, consumerName: string, message: ClaimedMessage) {

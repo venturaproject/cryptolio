@@ -3,6 +3,7 @@ import {
   CreateOperationCommand,
   CreateOperationTypeCommand,
   DeleteOperationCommand,
+  GenerateOperationPdfQuery,
   GetAssetPreferencesQuery,
   ImportPurchasesCommand,
   ListOperationTypesQuery,
@@ -13,12 +14,21 @@ import {
   UpdateOperationTypeCommand,
 } from '../../application/operations.messages';
 import { OperationsUseCases } from '../../application/operations.use-cases';
+import { GenerateOperationPdf } from '../../application/generate-operation-pdf';
 
 @QueryHandler(ListOperationsQuery)
 export class ListOperationsHandler implements IQueryHandler<ListOperationsQuery> {
   constructor(private readonly useCases: OperationsUseCases) {}
   execute(query: ListOperationsQuery) {
     return this.useCases.list(query.actor);
+  }
+}
+
+@QueryHandler(GenerateOperationPdfQuery)
+export class GenerateOperationPdfHandler implements IQueryHandler<GenerateOperationPdfQuery> {
+  constructor(private readonly generateOperationPdf: GenerateOperationPdf) {}
+  execute(query: GenerateOperationPdfQuery) {
+    return this.generateOperationPdf.execute(query.actor, query.operationId, query.language);
   }
 }
 

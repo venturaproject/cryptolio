@@ -1139,6 +1139,8 @@ function AppContent() {
                   setEditingType(null);
                   setTypeDraft({ name: '', effect: 'BUY', color: '#16a34a' });
                 }}
+                userEmail={user?.email ?? ''}
+                hasUnsavedChanges={operationEditor.isDirty}
               />
             ) : (
               <>
@@ -1221,6 +1223,7 @@ function AppContent() {
                     assetLogo={assetLogo}
                     formatCurrency={formatCurrency}
                     formatPortfolioCurrency={formatPortfolioCurrency}
+                    userEmail={user?.email ?? ''}
                   />
                 )}
               </>

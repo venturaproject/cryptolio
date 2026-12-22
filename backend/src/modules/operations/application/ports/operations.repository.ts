@@ -37,6 +37,7 @@ export type OperationAuditContext = {
 export interface OperationsRepository {
   findOperations(ownerId: string, includeAllOwners: boolean): Promise<OperationRecord[]>;
   findOperation(id: string): Promise<OperationRecord | null>;
+  findUserEmail(userId: string): Promise<string | null>;
   saveOperation(
     operation: Partial<OperationRecord>,
     audit: OperationAuditContext,

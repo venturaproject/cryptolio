@@ -4,6 +4,14 @@ export class ListOperationsQuery {
   constructor(readonly actor: OperationsActor) {}
 }
 
+export class GenerateOperationPdfQuery {
+  constructor(
+    readonly actor: OperationsActor,
+    readonly operationId: string,
+    readonly language: 'es' | 'en',
+  ) {}
+}
+
 export class PreviewPurchaseImportQuery {
   constructor(
     readonly actor: OperationsActor,
