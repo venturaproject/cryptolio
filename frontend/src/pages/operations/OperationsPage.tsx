@@ -108,6 +108,9 @@ export function OperationsPage({
 }) {
   const { t, language } = useI18n();
   const [emailOperation, setEmailOperation] = useState<OperationsPageOperation | null>(null);
+  const quantityFmt = new Intl.NumberFormat(language === 'es' ? 'es-ES' : 'en-US', {
+    maximumFractionDigits: 0,
+  });
   const symbols = [...new Set(operations.map((operation) => operation.symbol))].sort();
   const exportOperationPdf = (operation: OperationsPageOperation) => {
     void printOperation(operation.id, language).catch(() =>
