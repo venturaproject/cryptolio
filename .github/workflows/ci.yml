@@ -30,7 +30,7 @@ jobs:
       TEST_DATABASE_URL: postgresql://cryptolio_test:cryptolio_test@localhost:5432/cryptolio_test
     steps:
       - name: Check out source
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
