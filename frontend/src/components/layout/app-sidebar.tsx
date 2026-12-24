@@ -1,4 +1,4 @@
-import { Coins, LayoutDashboard, ArrowLeftRight, Settings, Users } from 'lucide-react';
+import { Coins, LayoutDashboard, ArrowLeftRight, Settings, Users, Sparkles } from 'lucide-react';
 import {
   Sidebar,
   SidebarContent,
@@ -37,6 +37,7 @@ export function AppSidebar({
     { key: 'overview', label: t('nav.summary'), icon: LayoutDashboard },
     { key: 'operations', label: t('nav.operations'), icon: ArrowLeftRight, count: operationCount },
     { key: 'assets', label: t('nav.assets'), icon: Coins },
+    { key: 'assistant', label: t('nav.assistant'), icon: Sparkles },
   ];
   const isAdmin = user?.roles.includes('admin') ?? false;
 

@@ -7,6 +7,7 @@ import { Operation } from '../../../operation.entity';
 import { OperationType } from '../../../operation-type.entity';
 import { AppUser } from '../../../user.entity';
 import type {
+  AssistantOperationRecord,
   OperationRecord,
   OperationTypeRecord,
 } from '../../application/ports/operations.repository';
@@ -54,6 +55,34 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
       order: { date: 'DESC', createdAt: 'DESC' },
     });
     return records.map(toOperationRecord);
+  }
+
+  async findRecentOperationsForAssistant(
+    ownerId: string,
+    symbol: string | undefined,
+    limit: number,
+  ): Promise<AssistantOperationRecord[]> {
+    const records = await this.operations.find({
+      select: {
+        type: true,
+        symbol: true,
+        date: true,
+        quantity: true,
+        unitPriceEur: true,
+        feeEur: true,
+      },
+      where: { ownerId, ...(symbol ? { symbol } : {}) },
+      order: { date: 'DESC', createdAt: 'DESC' },
+      take: Math.max(1, Math.min(20, limit)),
+    });
+    return records.map(({ type, symbol: assetSymbol, date, quantity, unitPriceEur, feeEur }) => ({
+      type,
+      symbol: assetSymbol,
+      date,
+      quantity,
+      unitPriceEur,
+      feeEur,
+    }));
   }
 
   async findOperation(id: string) {

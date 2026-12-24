@@ -33,6 +33,7 @@ import {
   DeleteOperationHandler,
   GetAssetPreferencesHandler,
   ImportPurchasesHandler,
+  ListAssistantOperationsHandler,
   ListOperationTypesHandler,
   ListOperationsHandler,
   PreviewPurchaseImportHandler,
@@ -62,6 +63,7 @@ import { PdfKitOperationPdfGenerator } from './operations/infrastructure/pdf/pdf
   providers: [
     OperationAuthorization,
     ListOperationsHandler,
+    ListAssistantOperationsHandler,
     PreviewPurchaseImportHandler,
     ListOperationTypesHandler,
     GetAssetPreferencesHandler,

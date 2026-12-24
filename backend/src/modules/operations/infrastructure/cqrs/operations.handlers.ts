@@ -6,6 +6,7 @@ import {
   GenerateOperationPdfQuery,
   GetAssetPreferencesQuery,
   ImportPurchasesCommand,
+  ListAssistantOperationsQuery,
   ListOperationTypesQuery,
   ListOperationsQuery,
   PreviewPurchaseImportQuery,
@@ -21,6 +22,14 @@ export class ListOperationsHandler implements IQueryHandler<ListOperationsQuery>
   constructor(private readonly useCases: OperationsUseCases) {}
   execute(query: ListOperationsQuery) {
     return this.useCases.list(query.actor);
+  }
+}
+
+@QueryHandler(ListAssistantOperationsQuery)
+export class ListAssistantOperationsHandler implements IQueryHandler<ListAssistantOperationsQuery> {
+  constructor(private readonly useCases: OperationsUseCases) {}
+  execute(query: ListAssistantOperationsQuery) {
+    return this.useCases.listRecentForAssistant(query.actor, query.input);
   }
 }
 

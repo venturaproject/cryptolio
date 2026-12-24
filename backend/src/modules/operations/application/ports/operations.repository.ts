@@ -15,6 +15,11 @@ export interface OperationRecord {
   createdAt: Date;
 }
 
+export type AssistantOperationRecord = Pick<
+  OperationRecord,
+  'type' | 'symbol' | 'date' | 'quantity' | 'unitPriceEur' | 'feeEur'
+>;
+
 export interface OperationTypeRecord {
   code: string;
   name: string;
@@ -36,6 +41,11 @@ export type OperationAuditContext = {
 
 export interface OperationsRepository {
   findOperations(ownerId: string, includeAllOwners: boolean): Promise<OperationRecord[]>;
+  findRecentOperationsForAssistant(
+    ownerId: string,
+    symbol: string | undefined,
+    limit: number,
+  ): Promise<AssistantOperationRecord[]>;
   findOperation(id: string): Promise<OperationRecord | null>;
   findUserEmail(userId: string): Promise<string | null>;
   saveOperation(

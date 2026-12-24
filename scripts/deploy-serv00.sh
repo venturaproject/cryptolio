@@ -26,13 +26,14 @@ cd "$ROOT"
 if command -v pnpm >/dev/null 2>&1; then
   PNPM_CMD=(pnpm)
 else
-  PNPM_CMD=(npx --yes pnpm@12.3.4)
+  PNPM_CMD=(npx --yes pnpm@12.30.1)
 fi
 npm ci --prefix backend
 "${PNPM_CMD[@]}" --dir frontend install --frozen-lockfile
 make lint
 make format-check
 make architecture-check
+make security-check
 make test
 make build
 make build-backend

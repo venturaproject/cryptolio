@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "nest build",
-    "test": "npm run build && node --test test/notifications/*.test.js test/operations/*.test.js test/portfolio/*.test.js test/prices/*.test.js test/security/*.test.js test/mcp/*.test.js",
+    "test": "npm run build && node --test test/assistant/*.test.js test/notifications/*.test.js test/operations/*.test.js test/portfolio/*.test.js test/prices/*.test.js test/security/*.test.js test/mcp/*.test.js",
     "start": "node dist/main.js",
     "start:dev": "nest start --watch",
     "lint": "oxlint src",
@@ -54,14 +54,14 @@
     "@nestjs/cli": {
       "glob": "^15.0.3"
     },
+    "body-parser": "^2.4.0",
+    "minimatch": "^11.0.12",
+    "multer": "^2.5.0",
+    "qs": "^6.17.2",
+    "semver": "^7.8.6",
     "typeorm": {
       "glob": "^15.0.3",
       "minimatch": "^11.0.12"
-    },
-    "minimatch": "^11.0.12",
-    "semver": "^7.8.6",
-    "multer": "^2.5.0",
-    "body-parser": "^2.4.0",
-    "qs": "^6.17.2"
+    }
   }
 }

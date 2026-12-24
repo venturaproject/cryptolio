@@ -18,8 +18,10 @@ same-site session cookies; no API subdomain or CORS allowlist is needed.
 
 GitHub Actions runs on pull requests and pushes to `main`. It installs the
 backend with `npm ci` and the frontend with the versioned pnpm lockfile, then
-runs lint, formatting, architecture checks, backend tests, and both production
-builds.
+runs lint, formatting, architecture checks, npm/pnpm dependency audits, backend
+tests (including PostgreSQL-backed integration tests), and both production
+builds. The PostgreSQL service image and package manager versions are pinned.
+Dependabot checks npm dependencies and GitHub Actions weekly.
 
 ## Production environment
 
@@ -37,6 +39,10 @@ AUTH_SECRET=...
 MCP_PUBLIC_URL=https://crypto.prostiner.serv00.net
 COOKIE_SECURE=true
 BACKUP_ENCRYPTION_KEY=<at least 32 random characters>
+# Optional: enable the portfolio assistant using an OpenAI-compatible API.
+AI_CHAT_BASE_URL=
+AI_CHAT_API_KEY=
+AI_CHAT_MODEL=
 ```
 
 `AUTH_PASSWORD` is the application's bootstrap secret; it is not used to reset
@@ -45,6 +51,10 @@ an existing account password. Generate `AUTH_SECRET` and
 GitHub Actions, or a release artifact.
 `MCP_PUBLIC_URL` must be the public HTTPS origin (without a path); it is used for
 OAuth discovery and callback metadata.
+The assistant settings are optional, but if set they must be set together. Keep
+the API key only in the backend environment file (mode `0600`); never put it in
+frontend variables or a deploy artifact. Configure the provider/model only after
+reviewing its financial-data processing and retention terms.
 
 The certificate is issued, but Serv00 currently has Force SSL disabled. Before
 the first release, enable it in the panel or run this command over SSH, then

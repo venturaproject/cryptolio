@@ -4,6 +4,13 @@ export class ListOperationsQuery {
   constructor(readonly actor: OperationsActor) {}
 }
 
+export class ListAssistantOperationsQuery {
+  constructor(
+    readonly actor: OperationsActor,
+    readonly input: { symbol?: string; limit: number },
+  ) {}
+}
+
 export class GenerateOperationPdfQuery {
   constructor(
     readonly actor: OperationsActor,

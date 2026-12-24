@@ -47,6 +47,14 @@ it is not a penetration-test or compliance certification.
   when that account is inactive. MCP exposes only read tools for operations,
   assets, and quotes. Public dynamic client registration is rate-limited; client
   names are escaped before display in the consent page.
+- The portfolio assistant is session-authenticated and rate-limited. Its
+  application tools derive the owner from the session and are read-only; the
+  model cannot provide an owner ID or access the database directly. Tool
+  arguments are validated and bounded, and assistant context omits operation
+  notes and internal identifiers. A user must acknowledge that requested
+  financial context is sent to the configured model provider. Cryptolio does
+  not persist chat history; provider-side retention is governed by that
+  provider's terms and configuration.
 - DTO validation rejects unknown fields. Request body sizes, field lengths,
   numeric ranges, dates, and collection sizes are bounded.
 - Helmet protects API responses; the static frontend sets a restrictive

@@ -35,6 +35,7 @@ import { McpModule } from './mcp/mcp.module';
 import { OutboxMessage } from './shared/infrastructure/outbox-message.entity';
 import { InboxMessage } from './shared/infrastructure/inbox-message.entity';
 import { UserAuditEvent } from './user-audit.entity';
+import { AssistantModule } from './assistant/assistant.module';
 
 @Module({
   controllers: [HealthController],
@@ -88,6 +89,7 @@ import { UserAuditEvent } from './user-audit.entity';
     AdminModule,
     NewsModule,
     NotificationsModule,
+    AssistantModule,
   ],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }, RateLimitCleanupService],
 })

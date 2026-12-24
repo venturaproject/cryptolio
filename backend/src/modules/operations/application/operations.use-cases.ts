@@ -1,5 +1,5 @@
 import type { HistoricalMarketDataProvider } from '../../prices/application/ports/historical-market-data.provider';
-import type { OperationsRepository } from './ports/operations.repository';
+import type { AssistantOperationRecord, OperationsRepository } from './ports/operations.repository';
 import { OperationsError } from './operations.error';
 import { parsePurchasesCsv, type ParsedPurchaseCsvRow } from './purchases-csv';
 
@@ -20,6 +20,18 @@ export class OperationsUseCases {
 
   list(actor: OperationsActor) {
     return this.repository.findOperations(actor.id, actor.isAdmin);
+  }
+
+  async listRecentForAssistant(
+    actor: OperationsActor,
+    input: { symbol?: string; limit: number },
+  ): Promise<AssistantOperationRecord[]> {
+    if (actor.isAdmin) return [];
+    return this.repository.findRecentOperationsForAssistant(
+      actor.id,
+      input.symbol?.toUpperCase(),
+      input.limit,
+    );
   }
 
   listTypes(actor: OperationsActor) {

@@ -64,6 +64,7 @@ import type { OperationFilterValues } from '@/components/operations/operation-fi
 import type { OperationTypeOption } from '@/components/operations/operation-type-manager-dialog';
 import { LoginPage, type UserInfo } from '@/pages/auth/LoginPage';
 import { AssetsPage } from '@/pages/assets/AssetsPage';
+import { AssistantPage } from '@/pages/assistant/AssistantPage';
 import { DashboardPage } from '@/pages/dashboard/DashboardPage';
 import { useOperationEditor } from '@/hooks/use-operation-editor';
 import { AppProviders } from './AppProviders';
@@ -128,6 +129,7 @@ function routeFromPath(pathname: string) {
   if (editMatch) return { nav: 'operations', operationId: decodeURIComponent(editMatch[1]) };
   if (pathname === '/operations') return { nav: 'operations' };
   if (pathname === '/assets') return { nav: 'assets' };
+  if (pathname === '/assistant') return { nav: 'assistant' };
   if (pathname === '/settings/account') return { nav: 'settings', section: 'account' as const };
   if (pathname === '/settings/application')
     return { nav: 'settings', section: 'application' as const };
@@ -870,6 +872,7 @@ function AppContent() {
       overview: '/',
       operations: '/operations',
       assets: '/assets',
+      assistant: '/assistant',
       settings: `/settings/${section}`,
       users: '/admin/users',
       roles: '/admin/roles',
@@ -991,7 +994,9 @@ function AppContent() {
                           ? t('nav.operations')
                           : activeNav === 'assets'
                             ? t('nav.assets')
-                            : t('nav.summary')}
+                            : activeNav === 'assistant'
+                              ? t('nav.assistant')
+                              : t('nav.summary')}
               </strong>
             </div>
             <div className="header-actions min-w-0">
@@ -1098,6 +1103,8 @@ function AppContent() {
               />
             ) : activeNav === 'users' && isAdmin ? (
               <AdminManagement />
+            ) : activeNav === 'assistant' ? (
+              <AssistantPage />
             ) : editingOperation || creatingOperation ? (
               <OperationEditor
                 editingOperation={editingOperation}

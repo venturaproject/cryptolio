@@ -2,7 +2,7 @@
 
 COMPOSE = docker compose
 DEV_COMPOSE = $(COMPOSE) -f compose.yml -f infrastructure/compose.dev.yml
-PNPM ?= $(shell if command -v pnpm >/dev/null 2>&1; then echo pnpm; else echo "npx --yes pnpm@12.3.4"; fi)
+PNPM ?= $(shell if command -v pnpm >/dev/null 2>&1; then echo pnpm; else echo "npx --yes pnpm@12.30.1"; fi)
 
 up: dev-up
 
@@ -66,5 +66,5 @@ architecture-check:
 	cd backend && node_modules/.bin/depcruise --config dependency-cruiser.config.cjs ../frontend/src src
 
 security-check:
-	cd backend && npm audit --audit-level=moderate
-	$(DEV_COMPOSE) run --rm --no-deps --build frontend pnpm audit --audit-level moderate
+	npm audit --prefix backend --audit-level=moderate
+	$(PNPM) --dir frontend audit --audit-level moderate
