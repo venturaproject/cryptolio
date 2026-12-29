@@ -36,6 +36,7 @@ docker-build:
 dev-up:
 	$(DEV_COMPOSE) stop backend frontend
 	$(DEV_COMPOSE) run --rm --no-deps --user root backend npm ci --cache /tmp/npm-cache
+	$(DEV_COMPOSE) build frontend
 	$(DEV_COMPOSE) run --rm --no-deps --user root frontend pnpm install --frozen-lockfile --store-dir /app/node_modules/.pnpm-store
 	$(DEV_COMPOSE) up --build -d
 
