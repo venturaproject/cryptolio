@@ -91,7 +91,7 @@ Useful checks and builds:
 
 | Command | Purpose |
 | --- | --- |
-| `make test` | Build the backend and run its test suite |
+| `make test` | Run backend and frontend test suites |
 | `make lint` | Lint frontend and backend source |
 | `make format` | Format frontend and backend source |
 | `make format-check` | Check formatting without changing files |

@@ -19,8 +19,9 @@ same-site session cookies; no API subdomain or CORS allowlist is needed.
 GitHub Actions runs on pull requests and pushes to `main`. It installs the
 backend with `npm ci` and the frontend with the versioned pnpm lockfile, then
 runs lint, formatting, architecture checks, npm/pnpm dependency audits, backend
-tests (including PostgreSQL-backed integration tests), and both production
-builds. The PostgreSQL service image and package manager versions are pinned.
+tests (including PostgreSQL-backed integration tests), frontend model tests, and
+both production builds. The PostgreSQL service image and package manager
+versions are pinned.
 Dependabot checks npm dependencies and GitHub Actions weekly.
 
 ## Production environment

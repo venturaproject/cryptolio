@@ -55,13 +55,13 @@
       "glob": "^15.0.3"
     },
     "body-parser": "^2.4.0",
-    "minimatch": "^11.0.12",
+    "minimatch": "^11.0.25",
     "multer": "^2.5.0",
     "qs": "^6.17.2",
     "semver": "^7.8.6",
     "typeorm": {
       "glob": "^15.0.3",
-      "minimatch": "^11.0.12"
+      "minimatch": "^11.0.25"
     }
   }
 }

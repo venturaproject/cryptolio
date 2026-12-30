@@ -47,7 +47,7 @@ export class OperationsUseCases {
 
   async saveAssetPreferences(actor: OperationsActor, input: Record<string, unknown>) {
     const settings = { ...input };
-    if (!Object.prototype.hasOwnProperty.call(settings, '*')) settings['*'] = 0;
+    if (!Object.prototype.hasOwnProperty.call(settings, '*')) settings['*'] = 2;
     const entries = Object.entries(settings);
     if (
       entries.length > 500 ||

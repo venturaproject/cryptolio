@@ -208,7 +208,7 @@ export class TypeOrmOperationsRepository implements OperationsRepository {
     return (
       records.find((record) => record.symbol === symbol)?.decimals ??
       records.find((record) => record.symbol === '*')?.decimals ??
-      0
+      2
     );
   }
 }

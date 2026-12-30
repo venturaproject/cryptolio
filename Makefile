@@ -26,6 +26,7 @@ build-backend:
 
 test:
 	npm test --prefix backend
+	$(PNPM) --dir frontend test
 
 deploy:
 	./scripts/deploy-serv00.sh

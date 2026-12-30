@@ -12,55 +12,124 @@ TanStack Query for server state, and TanStack Table for data tables.
 
 ```text
 frontend/src/
-├── main.tsx                     React entrypoint and shared providers
-├── app/                         application shell, routing, and page composition
-├── pages/                       route-level screens, grouped by feature
-│   ├── admin/
+├── main.tsx
+├── app/                         router, providers, shell, cross-feature composition
+│   └── hooks/                   app-only session, navigation, coordination
+├── features/
+│   ├── operations/
+│   │   ├── api/                 feature API clients and query keys
+│   │   ├── components/
+│   │   ├── hooks/
+│   │   ├── model/               feature types and pure rules
+│   │   └── pages/
 │   ├── assets/
 │   ├── auth/
+│   ├── assistant/
+│   ├── mcp/
 │   ├── dashboard/
-│   ├── operations/
+│   ├── prices/
+│   ├── portfolio/
 │   ├── settings/
-│   └── mcp/
-├── components/
-│   ├── ui/                      reusable shadcn-style primitives
-│   ├── layout/                  shared application chrome
-│   └── <feature>/               cohesive feature-level UI
-├── hooks/                       reusable state and behavior, grouped by concern
-├── i18n/                        translations and language context
-└── lib/                         shared utilities
+│   └── admin/
+├── shared/
+│   ├── ui/                      reusable shadcn/Radix primitives
+│   ├── layout/                  application chrome shared by features
+│   ├── hooks/                   genuinely generic hooks
+│   ├── assets/                  stable catalog contracts shared by features
+│   ├── components/              reusable presentation without feature ownership
+│   └── lib/                     utilities without feature ownership
+├── domain/                      framework-independent shared domain concepts
+└── i18n/                        translations and language context
 ```
 
-Keep UI primitives reusable and in `components/ui`; keep feature-specific
-presentation and behavior with the relevant feature. Do not copy Tenders domain
-features that have no Cryptolio equivalent.
+This is the target organization; migrate incrementally rather than moving every
+file in one change. Keep UI primitives reusable in `shared/ui/`, application
+chrome in `shared/layout/`, and feature-specific presentation and behavior with
+the owning feature. Do not copy Tenders domain features that have no Cryptolio
+equivalent.
 
 ## Architecture and responsibilities
 
-- `app/` owns the application shell, top-level routing/navigation, and
-  coordination between pages. Keep it focused on composition; do not let it
-  become the home for large page trees, feature workflows, or domain logic.
-- `pages/<feature>/` owns route-level screens and page composition. Pages may
-  connect feature components and receive data/actions through typed props, but
-  should not duplicate shared workflows.
-- `components/<feature>/` owns cohesive, reusable UI within a feature. Put
-  generic design primitives in `components/ui/`, not feature-specific controls.
-- `hooks/` owns reusable stateful behavior and feature workflows. Keep hooks
-  focused on one concern, expose a clear typed API, and keep presentation markup
-  in pages/components. For example, operation editor state, quote queries, and
-  create/edit actions belong together in an operation-editor hook rather than
-  expanding the application shell.
-- Keep types close to the feature that owns them. Promote a type to a shared
-  location only when multiple unrelated features genuinely depend on it.
+- `app/` owns the router, providers, authenticated shell, and composition between
+  features. Keep feature workflows, data fetching, table definitions, and
+  domain rules out of `App.tsx`. App-level state belongs here only when it
+  coordinates multiple features and cannot be owned by one feature.
+  App-only hooks (session, navigation, or cross-feature orchestration) belong in
+  `app/hooks/`; they may compose feature hooks but should not duplicate their
+  business logic.
+- `features/<feature>/pages/` owns route-level screens for that feature.
+  `components/` owns its reusable UI, `hooks/` its focused stateful workflows,
+  `model/` its types and pure rules, and `api/` its endpoint/query integration.
+  Add only the subdirectories a feature actually needs.
+- A hook must depend on model contracts, not on page or component modules.
+  Types shared by a page, hook, and component belong in that feature's `model/`.
+  For example, an operation hook must not import a form type from
+  `OperationEditorPage`.
+- `shared/` must not depend on `app/` or any feature. A feature may depend on
+  `shared/` and `domain/`; it must not import another feature's implementation
+  or `app/`. If features need to communicate, prefer composition in `app/` or a
+  genuinely shared domain contract rather than a dependency cycle.
+- `domain/` contains framework-independent concepts used by multiple features.
+  Stable business records such as an operation may live here when multiple
+  features consume them. Do not put page DTOs or UI option types there just
+  because they are reused; use `shared/` for stable cross-feature UI contracts.
+- Keep types close to the feature that owns them. Promote a type to `shared/` or
+  `domain/` only when multiple unrelated features genuinely depend on the same
+  concept and its meaning is stable.
+- Keep hooks focused on one concern with a clear typed API. Do not create a
+  single “workspace” hook that owns unrelated operations, prices, portfolio,
+  catalog, and preferences merely to hide complexity from `App.tsx`.
 - Prefer cohesive extractions over moving a large block unchanged into another
   oversized component or hook. Split by responsibility and make dependencies
   explicit through props or hook arguments.
+- `App.tsx` is a composition root, not a target for an arbitrary line-count
+  limit. If it starts owning feature data, table setup, API mutations, or large
+  conditional page trees, extract those responsibilities. Keep page-level
+  components responsible for their own presentation and feature hooks
+  responsible for their own workflows.
 - Treat refactors as behavior-preserving unless a behavior change is requested.
   Preserve route behavior, loading/error states, validation, accessibility,
   localization, and API semantics; avoid unrelated visual or data-flow changes.
 - Keep server state in TanStack Query where practical. Do not introduce a
   manually synchronized duplicate of query-backed data; invalidate or update
   the relevant query after mutations.
+
+## Refactor workflow
+
+Apply the target structure incrementally. For each feature migration:
+
+1. Move its route screens, feature components, hooks, and owned types together.
+2. Move shared contracts out of page/component modules into the feature's
+   `model/`; do not keep page-named aliases as the canonical model API.
+3. Keep API/query behavior and UI behavior unchanged during structural moves.
+4. Update all imports and remove empty legacy feature folders once no imports
+   remain.
+5. Run frontend lint, format check, tests, build, and the dependency architecture
+   check. Fix warnings rather than adding suppressions for new code.
+
+Current migration order:
+
+1. **Done:** move operation pages, components, hooks, and model contracts to
+   `features/operations/`.
+2. **Done:** extract portfolio summary and asset precision queries from the
+   broad workspace hook into their owning features.
+3. **Done:** separate market/catalog/watchlist loading from operation
+   record/type loading.
+4. **Done:** migrate asset screens, components, and contracts to
+   `features/assets/`, promoting operation records to a shared domain contract.
+5. **Done:** migrate settings and dashboard pages and their owned presentation
+   components to `features/settings/` and `features/dashboard/`.
+6. **Done:** add frontend dependency rules for app, feature, domain, shared,
+   and remaining legacy boundaries; expand them as areas migrate.
+7. **Done:** migrate login and session ownership to `features/auth/`, with the
+   stable user identity contract in `domain/`.
+8. **Done:** migrate admin screens and their owned API-client tab to
+   `features/admin/`.
+9. **Done:** migrate assistant and MCP consent screens to their features, and
+   move reusable UI, layout, data-table primitives, and generic hooks to
+   `shared/`; keep operations bulk actions in `features/operations/`.
+10. Add additional feature-to-feature rules as real contracts require them;
+   do not make a rule that fails solely because an area has not migrated.
 
 ## Reference and visual fidelity
 
